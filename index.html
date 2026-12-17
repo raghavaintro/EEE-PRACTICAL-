@@ -1,0 +1,2378 @@
+<!DOCTYPE html>
+<html lang="en" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>ME24C04 Makerspace Lab — Interactive EEE Workbench</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'sans-serif'],
+            mono: ['JetBrains Mono', 'monospace'],
+          },
+          colors: {
+            bench: '#070c17',
+            panel: '#0f172a',
+            card: '#1e293b',
+          }
+        }
+      }
+    }
+  </script>
+  <style>
+    ::-webkit-scrollbar { width: 6px; height: 6px; }
+    ::-webkit-scrollbar-track { background: transparent; }
+    ::-webkit-scrollbar-thumb { background: #334155; border-radius: 9999px; }
+
+    .lab-grid {
+      background-size: 24px 24px;
+      background-image: radial-gradient(circle, rgba(100, 116, 139, 0.22) 1.2px, transparent 1.2px);
+    }
+    .dark .lab-grid {
+      background-image: radial-gradient(circle, rgba(148, 163, 184, 0.14) 1.2px, transparent 1.2px);
+    }
+
+    @keyframes dashFlow { to { stroke-dashoffset: -28; } }
+    .wire-flow { stroke-dasharray: 7 7; animation: dashFlow 0.55s linear infinite; }
+    .wire-flow-fast { stroke-dasharray: 7 7; animation: dashFlow 0.22s linear infinite; }
+    .wire-flow-slow { stroke-dasharray: 7 7; animation: dashFlow 1.2s linear infinite; }
+
+    @keyframes spinBlade { from { transform: rotate(0deg); } to { transform: rotate(360deg); } }
+    .spin-anim { transform-origin: center; animation: spinBlade var(--spin-dur, 0.8s) linear infinite; }
+
+    @keyframes pulseRing {
+      0% { transform: scale(0.85); opacity: 0.95; }
+      100% { transform: scale(2.2); opacity: 0; }
+    }
+    .wave-ring { transform-origin: center; animation: pulseRing 0.75s ease-out infinite; }
+
+    @keyframes sparkFlash {
+      0%, 100% { opacity: 1; transform: scale(1); }
+      50% { opacity: 0.3; transform: scale(1.25); }
+    }
+    .spark-anim { transform-origin: center; animation: sparkFlash 0.18s linear infinite; }
+
+    @keyframes strikerVib {
+      0%, 100% { transform: translateX(0px); }
+      50% { transform: translateX(5px); }
+    }
+    .striker-anim { animation: strikerVib 0.08s linear infinite; }
+
+    .glow-amber { filter: drop-shadow(0 0 12px rgba(251, 191, 36, 0.95)); }
+    .glow-emerald { filter: drop-shadow(0 0 8px rgba(16, 185, 129, 0.9)); }
+    .glow-red { filter: drop-shadow(0 0 10px rgba(239, 68, 68, 0.95)); }
+    .glow-cyan { filter: drop-shadow(0 0 8px rgba(6, 182, 212, 0.9)); }
+
+    .terminal-dot {
+      cursor: crosshair;
+      transition: transform 0.12s ease;
+    }
+    .terminal-dot:hover {
+      filter: drop-shadow(0 0 6px #38bdf8);
+    }
+    .wire-path {
+      cursor: pointer;
+      transition: stroke-width 0.12s ease;
+    }
+    .wire-path:hover {
+      stroke-width: 6.5;
+      filter: drop-shadow(0 0 6px rgba(244, 63, 94, 0.9));
+    }
+  </style>
+</head>
+<body class="bg-slate-100 text-slate-900 dark:bg-bench dark:text-slate-100 font-sans antialiased selection:bg-cyan-500/30">
+
+  <!-- Mobile Sidebar Backdrop -->
+  <div id="sidebarBackdrop" class="fixed inset-0 bg-black/60 z-40 hidden lg:hidden backdrop-blur-sm" onclick="toggleSidebar(false)"></div>
+
+  <div class="flex min-h-screen">
+    <!-- LEFT SIDEBAR -->
+    <aside id="sidebar" class="fixed lg:sticky top-0 left-0 z-50 h-screen w-72 bg-white dark:bg-panel border-r border-slate-200 dark:border-slate-800 flex flex-col transform -translate-x-full lg:translate-x-0 transition-transform duration-200">
+      <div class="p-4 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between">
+        <div class="flex items-center gap-2.5">
+          <div class="w-9 h-9 rounded-xl bg-gradient-to-br from-cyan-500 via-blue-600 to-indigo-600 flex items-center justify-center text-white shadow-lg shadow-cyan-500/25">
+            <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2.3" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M13 10V3L4 14h7v7l9-11h-7z"/></svg>
+          </div>
+          <div>
+            <h1 class="text-sm font-extrabold tracking-tight leading-tight">ME24C04 Workbench</h1>
+            <p class="text-[11px] text-slate-500 dark:text-slate-400 font-medium">SJCET Thanjavur • EEE Lab</p>
+          </div>
+        </div>
+        <button class="lg:hidden p-1.5 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800" onclick="toggleSidebar(false)">
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12"/></svg>
+        </button>
+      </div>
+
+      <!-- Progress -->
+      <div class="px-4 py-3 border-b border-slate-200 dark:border-slate-800 bg-slate-50/80 dark:bg-slate-900/50">
+        <div class="flex items-center justify-between text-xs font-semibold mb-1.5">
+          <span class="text-slate-600 dark:text-slate-300">Practical Mastery</span>
+          <span id="progressText" class="text-cyan-600 dark:text-cyan-400 font-mono">0 / 10</span>
+        </div>
+        <div class="w-full h-2 bg-slate-200 dark:bg-slate-800 rounded-full overflow-hidden">
+          <div id="progressBar" class="h-full bg-gradient-to-r from-cyan-500 to-emerald-500 transition-all duration-300" style="width: 0%"></div>
+        </div>
+      </div>
+
+      <!-- Experiment Nav -->
+      <nav id="sidebarNav" class="flex-1 overflow-y-auto p-3 space-y-4"></nav>
+
+      <div class="p-3 border-t border-slate-200 dark:border-slate-800 text-[11px] text-slate-500 dark:text-slate-400 flex items-center justify-between">
+        <span>Makerspace Manual (EEE)</span>
+        <button onclick="resetProgress()" class="text-rose-500 hover:underline font-semibold">Reset</button>
+      </div>
+    </aside>
+
+    <!-- MAIN WORKSPACE -->
+    <div class="flex-1 flex flex-col min-w-0">
+      <!-- Top Header -->
+      <header class="sticky top-0 z-30 bg-white/90 dark:bg-panel/90 backdrop-blur-md border-b border-slate-200 dark:border-slate-800 px-4 sm:px-6 py-3 flex items-center justify-between gap-3">
+        <div class="flex items-center gap-3 min-w-0">
+          <button onclick="toggleSidebar(true)" class="lg:hidden p-2 rounded-lg bg-slate-100 dark:bg-slate-800">
+            <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M4 6h16M4 12h16M4 18h16"/></svg>
+          </button>
+          <div class="min-w-0">
+            <div class="flex items-center gap-2">
+              <span id="headerExpBadge" class="px-2 py-0.5 text-[11px] font-bold uppercase tracking-wider rounded-md bg-cyan-500/15 text-cyan-600 dark:text-cyan-400 border border-cyan-500/30">Exp 1</span>
+              <span id="headerPartLabel" class="text-xs text-slate-500 dark:text-slate-400 hidden sm:inline truncate">Part A: Electrical Wiring</span>
+            </div>
+            <h2 id="headerExpTitle" class="text-sm sm:text-lg font-extrabold truncate mt-0.5">Electrical Installation Tools, Equipment & Safety Measures</h2>
+          </div>
+        </div>
+
+        <div class="flex items-center gap-2 shrink-0">
+          <button id="markCompleteBtn" onclick="toggleCurrentComplete()" class="px-3 py-1.5 rounded-lg text-xs font-semibold border transition flex items-center gap-1.5"></button>
+          <button id="soundToggleBtn" onclick="toggleSound()" class="p-2 rounded-lg bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 transition" title="Toggle Sound"></button>
+          <button id="themeToggleBtn" onclick="toggleTheme()" class="p-2 rounded-lg bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 transition" title="Toggle Theme"></button>
+        </div>
+      </header>
+
+      <!-- 4-Tab Bar -->
+      <div class="bg-white dark:bg-panel border-b border-slate-200 dark:border-slate-800 px-4 sm:px-6">
+        <div class="flex gap-1.5 overflow-x-auto py-2" id="tabBar">
+          <button data-tab="sim" onclick="switchTab('sim')" class="tab-btn px-3.5 py-2 rounded-lg text-xs sm:text-sm font-semibold whitespace-nowrap transition flex items-center gap-1.5">⚡ Interactive Lab Bench</button>
+          <button data-tab="concepts" onclick="switchTab('concepts')" class="tab-btn px-3.5 py-2 rounded-lg text-xs sm:text-sm font-semibold whitespace-nowrap transition flex items-center gap-1.5">📘 Theory, Circuit Logic & Formulas</button>
+          <button data-tab="steps" onclick="switchTab('steps')" class="tab-btn px-3.5 py-2 rounded-lg text-xs sm:text-sm font-semibold whitespace-nowrap transition flex items-center gap-1.5">✅ Manual Procedure Checklist</button>
+          <button data-tab="viva" onclick="switchTab('viva')" class="tab-btn px-3.5 py-2 rounded-lg text-xs sm:text-sm font-semibold whitespace-nowrap transition flex items-center gap-1.5">🎓 Exam Viva Voce & Quiz</button>
+        </div>
+      </div>
+
+      <!-- Main Dynamic Content -->
+      <main id="mainContent" class="flex-1 p-3 sm:p-5 max-w-[1440px] w-full mx-auto"></main>
+    </div>
+  </div>
+
+  <!-- FLOATING AI LAB TUTOR BUTTON -->
+  <button onclick="toggleAITutor(true)" class="fixed bottom-5 right-5 z-40 px-4 py-3 rounded-2xl bg-gradient-to-r from-cyan-500 to-indigo-600 hover:from-cyan-400 hover:to-indigo-500 text-white text-xs sm:text-sm font-bold shadow-xl shadow-cyan-500/30 flex items-center gap-2 transition transform hover:scale-105">
+    <span class="text-base">🤖</span>
+    <span>Ask AI Lab Tutor</span>
+  </button>
+
+  <!-- AI LAB TUTOR SLIDE-OVER DRAWER -->
+  <div id="aiDrawerBackdrop" class="fixed inset-0 bg-black/50 z-50 hidden backdrop-blur-sm" onclick="toggleAITutor(false)"></div>
+  <div id="aiDrawer" class="fixed top-0 right-0 z-50 h-full w-full max-w-md bg-white dark:bg-panel border-l border-slate-200 dark:border-slate-800 shadow-2xl transform translate-x-full transition-transform duration-300 flex flex-col">
+    <div class="p-4 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between bg-gradient-to-r from-cyan-500/10 to-indigo-500/10">
+      <div class="flex items-center gap-2.5">
+        <div class="w-8 h-8 rounded-xl bg-gradient-to-br from-cyan-500 to-indigo-600 flex items-center justify-center text-white text-base">🤖</div>
+        <div>
+          <h3 class="text-sm font-extrabold">AI Lab Tutor & Viva Coach</h3>
+          <p id="aiContextLabel" class="text-[11px] text-cyan-600 dark:text-cyan-400 font-medium">Context: Exp 1</p>
+        </div>
+      </div>
+      <button onclick="toggleAITutor(false)" class="p-1.5 rounded-lg hover:bg-slate-200 dark:hover:bg-slate-800">✕</button>
+    </div>
+
+    <!-- Quick Action Chips -->
+    <div class="p-3 border-b border-slate-200 dark:border-slate-800 flex flex-wrap gap-1.5 bg-slate-50 dark:bg-slate-900/50">
+      <button onclick="askAIQuick('Explain this circuit and experiment simply like I am seeing it for the first time.')" class="px-2.5 py-1 rounded-full text-[11px] font-semibold bg-cyan-500/15 text-cyan-700 dark:text-cyan-300 hover:bg-cyan-500/25 transition">💡 Explain simply</button>
+      <button onclick="askAIQuick('Why might my circuit not be working? Give me a quick troubleshooting checklist for this experiment.')" class="px-2.5 py-1 rounded-full text-[11px] font-semibold bg-amber-500/15 text-amber-700 dark:text-amber-300 hover:bg-amber-500/25 transition">🔧 Why isn't it working?</button>
+      <button onclick="askAIQuick('Ask me 3 likely Viva Voce questions for this experiment with short model answers.')" class="px-2.5 py-1 rounded-full text-[11px] font-semibold bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 hover:bg-emerald-500/25 transition">🎤 3 Viva Questions</button>
+      <button onclick="askAIQuick('Give me a super easy exam memory trick for the key formula or wiring rule in this experiment.')" class="px-2.5 py-1 rounded-full text-[11px] font-semibold bg-purple-500/15 text-purple-700 dark:text-purple-300 hover:bg-purple-500/25 transition">🧠 Memory trick</button>
+    </div>
+
+    <!-- Chat Messages -->
+    <div id="aiMessages" class="flex-1 overflow-y-auto p-4 space-y-3 text-xs sm:text-sm">
+      <div class="p-3 rounded-2xl bg-slate-100 dark:bg-slate-800/80 text-slate-800 dark:text-slate-200">
+        Hi! I'm your <strong>ME24C04 EEE Lab Tutor</strong>. Wire up the workbench, test faults, and ask me anything about the current experiment!
+      </div>
+    </div>
+
+    <!-- Input Bar -->
+    <form onsubmit="handleAISubmit(event)" class="p-3 border-t border-slate-200 dark:border-slate-800 flex gap-2">
+      <input id="aiInput" type="text" placeholder="Ask about wiring, formulas, or viva..." class="flex-1 px-3.5 py-2 rounded-xl bg-slate-100 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-xs sm:text-sm focus:outline-none focus:border-cyan-500" />
+      <button type="submit" class="px-4 py-2 rounded-xl bg-cyan-500 hover:bg-cyan-600 text-white text-xs font-bold transition">Send</button>
+    </form>
+  </div>
+
+  <!-- Toast Notification -->
+  <div id="toast" class="fixed bottom-5 left-5 z-50 px-4 py-2.5 rounded-xl bg-slate-900 dark:bg-slate-100 text-white dark:text-slate-900 text-xs font-bold shadow-2xl transform translate-y-20 opacity-0 transition-all duration-300 pointer-events-none"></div>
+
+<script>
+/* ============================================================================
+   1. WEB AUDIO API SOUND ENGINE (Zero external audio files)
+   ============================================================================ */
+const SoundFX = {
+  ctx: null,
+  enabled: true,
+  init() {
+    if (!this.ctx) {
+      const AC = window.AudioContext || window.webkitAudioContext;
+      if (AC) this.ctx = new AC();
+    }
+    if (this.ctx && this.ctx.state === 'suspended') this.ctx.resume();
+  },
+  tone(freq, dur, type = 'sine', vol = 0.12, delay = 0) {
+    if (!this.enabled) return;
+    try {
+      this.init();
+      if (!this.ctx) return;
+      const now = this.ctx.currentTime + delay;
+      const osc = this.ctx.createOscillator();
+      const g = this.ctx.createGain();
+      osc.type = type;
+      osc.frequency.setValueAtTime(freq, now);
+      g.gain.setValueAtTime(vol, now);
+      g.gain.exponentialRampToValueAtTime(0.001, now + dur);
+      osc.connect(g);
+      g.connect(this.ctx.destination);
+      osc.start(now);
+      osc.stop(now + dur);
+    } catch (e) {}
+  },
+  click() { this.tone(680, 0.04, 'triangle', 0.08); },
+  snap() { this.tone(920, 0.055, 'sine', 0.1); this.tone(1320, 0.04, 'sine', 0.06, 0.03); },
+  trip() { this.tone(170, 0.12, 'sawtooth', 0.18); this.tone(85, 0.2, 'square', 0.14, 0.05); },
+  spark() {
+    for (let i = 0; i < 4; i++) this.tone(200 + Math.random() * 900, 0.05, 'sawtooth', 0.15, i * 0.04);
+  },
+  beep() { this.tone(2200, 0.16, 'sine', 0.1); },
+  buzzer() { this.tone(420, 0.28, 'sawtooth', 0.1); },
+  dingDong() {
+    this.tone(659.25, 0.45, 'sine', 0.16, 0);
+    this.tone(523.25, 0.65, 'sine', 0.16, 0.26);
+  },
+  postOk() { this.tone(1000, 0.16, 'square', 0.08); },
+  postErr() { this.tone(750, 0.22, 'square', 0.1, 0); this.tone(750, 0.22, 'square', 0.1, 0.3); this.tone(750, 0.22, 'square', 0.1, 0.6); }
+};
+
+/* ============================================================================
+   2. GLOBAL STATE, CLEANUP & PERSISTENCE
+   ============================================================================ */
+let currentExpId = 1;
+let currentTab = 'sim';
+let currentLiveStatusText = 'Workbench Ready';
+let activeRAFs = [];
+let activeIntervals = [];
+let activeKeyHandlers = [];
+
+function registerRAF(id) { activeRAFs.push(id); return id; }
+function registerInterval(id) { activeIntervals.push(id); return id; }
+function registerKeyHandler(type, fn) { window.addEventListener(type, fn); activeKeyHandlers.push({ type, fn }); }
+
+function cleanupActiveSim() {
+  activeRAFs.forEach(id => cancelAnimationFrame(id));
+  activeRAFs = [];
+  activeIntervals.forEach(id => clearInterval(id));
+  activeIntervals = [];
+  activeKeyHandlers.forEach(h => window.removeEventListener(h.type, h.fn));
+  activeKeyHandlers = [];
+}
+
+let completedExps = JSON.parse(localStorage.getItem('me24c04_v2_completed') || '[]');
+let checkedSteps = JSON.parse(localStorage.getItem('me24c04_v2_steps') || '{}');
+
+function saveProgress() {
+  localStorage.setItem('me24c04_v2_completed', JSON.stringify(completedExps));
+  localStorage.setItem('me24c04_v2_steps', JSON.stringify(checkedSteps));
+  renderSidebar();
+  updateHeaderControls();
+}
+
+function showToast(msg) {
+  const t = document.getElementById('toast');
+  t.textContent = msg;
+  t.classList.remove('translate-y-20', 'opacity-0');
+  clearTimeout(window._toastTimer);
+  window._toastTimer = setTimeout(() => t.classList.add('translate-y-20', 'opacity-0'), 2500);
+}
+
+function setLiveHUD(id, msg, type = 'info') {
+  currentLiveStatusText = msg;
+  const el = document.getElementById(id);
+  const box = document.getElementById(id + '-box');
+  if (el) el.innerHTML = msg;
+  if (box) {
+    box.className = `mb-3 p-3 rounded-xl border flex items-start gap-2.5 text-xs sm:text-sm transition ${
+      type === 'danger' ? 'bg-rose-500/15 border-rose-500/40 text-rose-700 dark:text-rose-200' :
+      type === 'warn' ? 'bg-amber-500/15 border-amber-500/40 text-amber-800 dark:text-amber-200' :
+      type === 'ok' ? 'bg-emerald-500/15 border-emerald-500/40 text-emerald-800 dark:text-emerald-200' :
+      'bg-cyan-500/10 border-cyan-500/30 text-slate-800 dark:text-slate-200'
+    }`;
+  }
+}
+
+/* ============================================================================
+   3. UNIVERSAL DRAG-AND-CLICK SVG WIRING ENGINE
+   ============================================================================ */
+class WireEngine {
+  constructor(svgId, terminals, onChange) {
+    this.svgId = svgId;
+    this.terminals = terminals; // { id: { x, y, color, label } }
+    this.wires = []; // { from, to, color }
+    this.selected = null;
+    this.dragging = false;
+    this.dragPos = null;
+    this.onChange = onChange;
+  }
+
+  getWireColor(t1, t2) {
+    const c1 = this.terminals[t1]?.color || '#38bdf8';
+    const c2 = this.terminals[t2]?.color || '#38bdf8';
+    if (c1 === '#22c55e' || c2 === '#22c55e') return '#22c55e';
+    if (c1 === '#ef4444' || c2 === '#ef4444') return '#ef4444';
+    if (c1 === '#64748b' || c2 === '#64748b') return '#64748b';
+    return c1;
+  }
+
+  hasWire(a, b) {
+    return this.wires.some(w => (w.from === a && w.to === b) || (w.from === b && w.to === a));
+  }
+
+  addWire(a, b) {
+    if (!a || !b || a === b) return;
+    if (this.hasWire(a, b)) return;
+    this.wires.push({ from: a, to: b, color: this.getWireColor(a, b) });
+    SoundFX.snap();
+    this.onChange();
+  }
+
+  removeWire(idx) {
+    this.wires.splice(idx, 1);
+    SoundFX.click();
+    this.onChange();
+  }
+
+  clear() {
+    this.wires = [];
+    this.selected = null;
+    SoundFX.click();
+    this.onChange();
+  }
+
+  setPreset(pairs) {
+    this.wires = pairs.map(([a, b]) => ({ from: a, to: b, color: this.getWireColor(a, b) }));
+    this.selected = null;
+    SoundFX.snap();
+    this.onChange();
+  }
+
+  // BFS graph connectivity check (with optional blocked edges/nodes)
+  isConnected(start, end, extraBridges = []) {
+    if (start === end) return true;
+    const adj = {};
+    const addEdge = (u, v) => {
+      if (!adj[u]) adj[u] = [];
+      if (!adj[v]) adj[v] = [];
+      adj[u].push(v);
+      adj[v].push(u);
+    };
+    this.wires.forEach(w => addEdge(w.from, w.to));
+    extraBridges.forEach(([u, v]) => addEdge(u, v));
+    const q = [start];
+    const vis = new Set([start]);
+    while (q.length) {
+      const curr = q.shift();
+      if (curr === end) return true;
+      (adj[curr] || []).forEach(n => {
+        if (!vis.has(n)) { vis.add(n); q.push(n); }
+      });
+    }
+    return false;
+  }
+
+  bezierPath(x1, y1, x2, y2) {
+    const dx = Math.abs(x2 - x1);
+    const sag = Math.min(65, Math.max(22, dx * 0.22));
+    return `M ${x1} ${y1} C ${x1} ${y1 + sag}, ${x2} ${y2 + sag}, ${x2} ${y2}`;
+  }
+
+  renderWiresSVG(energizedCheckFn, flowClass = 'wire-flow') {
+    let html = '';
+    this.wires.forEach((w, idx) => {
+      const p1 = this.terminals[w.from];
+      const p2 = this.terminals[w.to];
+      if (!p1 || !p2) return;
+      const d = this.bezierPath(p1.x, p1.y, p2.x, p2.y);
+      const isHot = energizedCheckFn ? energizedCheckFn(w) : false;
+      html += `
+        <g onclick="window._activeWireEngine && window._activeWireEngine.removeWire(${idx})" title="Click wire to remove">
+          <path d="${d}" stroke="rgba(0,0,0,0.45)" stroke-width="6.5" fill="none" stroke-linecap="round"/>
+          <path d="${d}" stroke="${w.color}" stroke-width="4" fill="none" stroke-linecap="round" class="wire-path"/>
+          ${isHot ? `<path d="${d}" stroke="#fef08a" stroke-width="2.2" fill="none" stroke-linecap="round" class="${flowClass} pointer-events-none"/>` : ''}
+        </g>
+      `;
+    });
+    if (this.dragging && this.selected && this.dragPos) {
+      const p1 = this.terminals[this.selected];
+      const d = this.bezierPath(p1.x, p1.y, this.dragPos.x, this.dragPos.y);
+      html += `<path d="${d}" stroke="#38bdf8" stroke-width="3" stroke-dasharray="6 4" fill="none" class="pointer-events-none"/>`;
+    }
+    return html;
+  }
+
+  renderTerminalsSVG() {
+    let html = '';
+    Object.entries(this.terminals).forEach(([id, t]) => {
+      const isSel = this.selected === id;
+      html += `
+        <g class="terminal-dot" data-term="${id}"
+           onmousedown="window._activeWireEngine && window._activeWireEngine.onDown(event, '${id}')"
+           onmouseup="window._activeWireEngine && window._activeWireEngine.onUp(event, '${id}')"
+           ontouchstart="window._activeWireEngine && window._activeWireEngine.onTouchStart(event, '${id}')">
+          <circle cx="${t.x}" cy="${t.y}" r="${isSel ? 11 : 8.5}" fill="#0f172a" stroke="${isSel ? '#38bdf8' : t.color}" stroke-width="${isSel ? 3.5 : 2.8}"/>
+          <circle cx="${t.x}" cy="${t.y}" r="3.2" fill="${isSel ? '#38bdf8' : '#e2e8f0'}"/>
+          ${t.label ? `<text x="${t.x}" y="${t.y - 12}" text-anchor="middle" fill="#cbd5e1" font-size="9.5" font-weight="bold" class="pointer-events-none">${t.label}</text>` : ''}
+        </g>
+      `;
+    });
+    return html;
+  }
+
+  getSVGPoint(evt) {
+    const svg = document.getElementById(this.svgId);
+    if (!svg) return null;
+    const pt = svg.createSVGPoint();
+    const clientX = evt.touches ? evt.touches[0].clientX : evt.clientX;
+    const clientY = evt.touches ? evt.touches[0].clientY : evt.clientY;
+    pt.x = clientX; pt.y = clientY;
+    return pt.matrixTransform(svg.getScreenCTM().inverse());
+  }
+
+  onDown(evt, id) {
+    evt.stopPropagation();
+    if (this.selected && this.selected !== id) {
+      this.addWire(this.selected, id);
+      this.selected = null;
+      this.dragging = false;
+      return;
+    }
+    this.selected = id;
+    this.dragging = true;
+    this.dragPos = this.getSVGPoint(evt);
+    SoundFX.click();
+    this.onChange();
+  }
+
+  onUp(evt, id) {
+    evt.stopPropagation();
+    if (this.dragging && this.selected && this.selected !== id) {
+      this.addWire(this.selected, id);
+      this.selected = null;
+    }
+    this.dragging = false;
+    this.dragPos = null;
+    this.onChange();
+  }
+
+  onTouchStart(evt, id) {
+    evt.preventDefault();
+    if (this.selected && this.selected !== id) {
+      this.addWire(this.selected, id);
+      this.selected = null;
+    } else {
+      this.selected = id;
+      SoundFX.click();
+      this.onChange();
+    }
+  }
+
+  onMove(evt) {
+    if (!this.dragging) return;
+    this.dragPos = this.getSVGPoint(evt);
+    this.onChange();
+  }
+
+  onCancel() {
+    if (this.dragging) {
+      this.dragging = false;
+      this.dragPos = null;
+      this.onChange();
+    }
+  }
+}
+
+/* ============================================================================
+   4. COMPLETE 10 EXPERIMENTS CURRICULUM DATA
+   ============================================================================ */
+const EXPERIMENTS = [
+  {
+    id: 1, part: 'A', shortTitle: 'Tools, Equipment & Safety',
+    title: 'Electrical Installation Tools, Equipment & Safety Measures',
+    aim: 'To study and practice the use of electrical installation tools, equipment, and implement proper safety measures while performing electrical wiring operations.',
+    tools: ['Screwdrivers (Flat, Philips)', 'Pliers (Combination, Nose, Cutting)', 'Wire Strippers & Cutters', 'Insulation Tape', 'Electric Drill', 'Digital Multimeter', 'Test Lamp & Line Tester', 'PPE: Rubber Gloves, Goggles, Safety Shoes, Insulated Mat'],
+    procedure: [
+      'Identify and demonstrate each electrical installation tool and its specific function.',
+      'Equip mandatory PPE (Rubber Gloves, Safety Shoes, Goggles, Insulated Mat) before approaching live panels.',
+      'Use the Line Tester on the 230V 3-pin socket to identify the Live Phase (Right pin).',
+      'Use the Digital Multimeter in AC 750V mode to verify ~230V (L-N, L-E) and ~0V (N-E), and Continuity mode to test wire integrity.'
+    ],
+    intuition: 'Phase (Right pin) carries 230V AC pressure, Neutral (Left) is the return path (~0V), and Earth (Top thick pin) is the emergency fault drain. PPE (gloves, shoes, mat) breaks any path for current through your body to ground.',
+    formulas: ['Ohm’s Law: V = I × R', 'Indian Domestic Supply: 230 V AC, 50 Hz', 'Line Tester Internal Resistor: ~1 MΩ (limits current to < 0.25 mA)'],
+    safety: ['Always wear PPE and stand on a dry insulated mat when probing live 230V sockets.', 'Switch OFF the Main Supply before touching any bare conductor.'],
+    guidedSteps: [
+      'Drag & drop all 4 PPE items (Gloves, Shoes, Goggles, Mat) onto the Technician Avatar.',
+      'Turn Main Switch ON and probe Phase (L), Neutral (N), and Earth (E) with the Line Tester.',
+      'Set Multimeter to AC 750V and measure L–N (~230V) and N–E (~0.2V).',
+      'Switch Multimeter to Continuity mode and test the copper wire to hear the continuity beep.'
+    ],
+    viva: [
+      { q: 'Why does a Line Tester glow on Phase without shocking you?', a: 'It has a ~1 MΩ series current-limiting resistor that limits current through your body to a harmless microampere level.' },
+      { q: 'Which pin is Phase, Neutral, and Earth in an Indian 3-pin socket?', a: 'Top thick pin = Earth (Green), Right = Phase/Live (Red), Left = Neutral (Black).' },
+      { q: 'Why is the Earth pin thicker and longer?', a: 'Longer ensures Earthing connects FIRST and disconnects LAST; thicker lowers resistance for fault currents.' }
+    ],
+    mcqs: [
+      { q: 'Healthy AC voltage between Phase and Neutral in India is:', opts: ['110V', '230V', '440V', '12V'], ans: 1, exp: 'Standard Indian single-phase domestic supply is 230V AC, 50Hz.' },
+      { q: 'What is the FIRST step before modifying any electrical wiring?', opts: ['Wear goggles', 'Switch OFF Main Supply', 'Use insulation tape', 'Check continuity'], ans: 1, exp: 'Always isolate the main power supply first.' }
+    ]
+  },
+  {
+    id: 2, part: 'A', shortTitle: 'Fuse, MCB & Distribution Box',
+    title: 'Basic Electrical Connections — Fuses, MCBs, and Distribution Box',
+    aim: 'To study and practice wiring connections of a fuse, miniature circuit breaker (MCB), and distribution box (DB).',
+    tools: ['Screwdrivers, Pliers, Wire Stripper', 'Porcelain Kit-Kat Fuse Carrier (20A)', 'DIN-Rail MCB (16A)', 'Distribution Box with Neutral & Earth Bus Bars', 'Copper Wires (L, N, E)'],
+    procedure: [
+      'Connect incoming Mains Phase (L) → Fuse Input → Fuse Output → MCB Input.',
+      'Connect MCB Output → DB Phase Bus → Outgoing Bulb Load.',
+      'Connect Mains Neutral (N) → Neutral Brass Bus Bar → Bulb Neutral.',
+      'Connect Mains Earth (E) → Earth Brass Bus Bar.',
+      'Switch ON Main Power & MCB, vary load current past 16A to test MCB trip, and test Short Circuit protection.'
+    ],
+    intuition: 'A Fuse melts once during extreme short-circuit surges, while an MCB is a resettable switch that trips on overloads (>16A). Both MUST sit on the Red Phase wire so the load is completely dead when they trip.',
+    formulas: ['Power: P = V × I × cos(φ)', 'MCB Thermal Trip: Overload > 16A', 'Fuse Blow: Severe Short-Circuit > 22A'],
+    safety: ['Never put Fuse or MCB on the Neutral wire.', 'Never replace a blown fuse with thick copper wire.'],
+    guidedSteps: [
+      'Wire Mains L → Fuse → MCB → Bulb, Mains N → Neutral Bus → Bulb, Mains E → Earth Bus (or use Auto-Wire).',
+      'Turn MAIN POWER ON and flip the MCB lever ON to illuminate the Bulb.',
+      'Slide Load Current above 16A to watch the MCB trip automatically.',
+      'Click "Simulate Short Circuit" to see sparks & blown fuse, then click "Replace Fuse Wire".'
+    ],
+    viva: [
+      { q: 'Why is an MCB preferred over a rewirable fuse?', a: 'MCBs are resettable, trip faster magnetically on short circuits, and cannot be bypassed with oversized wire.' },
+      { q: 'Why must Fuses and MCBs be wired in series with Phase?', a: 'So tripping completely disconnects 230V live potential from the appliance.' }
+    ],
+    mcqs: [
+      { q: 'With a 16A MCB and 20A Fuse in series, what happens at 18A load?', opts: ['Fuse blows', 'MCB trips safely', 'Bulb explodes', 'Nothing'], ans: 1, exp: '18A exceeds the 16A MCB rating, so the MCB trips first.' },
+      { q: 'Standard color for Earth wire is:', opts: ['Red', 'Black', 'Green', 'Blue'], ans: 2, exp: 'Green (or Green/Yellow) is standard for Protective Earth.' }
+    ]
+  },
+  {
+    id: 3, part: 'A', shortTitle: 'Lamp, Fan & Calling Bell',
+    title: 'Electrical Connections for Lighting, Fan, and Calling Bell',
+    aim: 'To practice wiring connections for a lamp circuit, ceiling fan with 5-step regulator, and calling bell with push button.',
+    tools: ['LED/Incandescent Lamp & Holder', 'Ceiling Fan & 5-Step Regulator', 'Electric Calling Bell & Momentary Push Switch', '1-Way Modular Switches, Copper Wires'],
+    procedure: [
+      'Lamp: Wire Mains L → 1-Way Switch → Lamp → Mains N.',
+      'Fan: Wire Mains L → Switch → 5-Step Regulator → Ceiling Fan → Mains N.',
+      'Calling Bell: Wire Mains L → Momentary Push Button → Calling Bell → Mains N.',
+      'Turn Main Power ON and verify each load independently.'
+    ],
+    intuition: 'Domestic loads are wired in parallel across 230V AC. The Lamp uses a latching switch, the Fan adds a series Regulator to step RMS voltage/RPM, and the Bell uses a momentary spring-return Push Button.',
+    formulas: ['Parallel Loads: V_lamp = V_fan = V_bell = 230 V', 'Fan Speed ∝ Applied RMS Voltage'],
+    safety: ['Always wire switches & regulators on the Red Phase wire, NEVER on Neutral!'],
+    guidedSteps: [
+      'Wire and test the Lamp Circuit (also try wiring the switch on Neutral to see the safety warning!).',
+      'Wire the Ceiling Fan + 5-Step Regulator and test Steps 1 to 5.',
+      'Wire the Calling Bell + Momentary Push Button and press/hold to hear the Ding-Dong chime.'
+    ],
+    viva: [
+      { q: 'Why are domestic appliances connected in parallel?', a: 'So every appliance gets full 230V and can be switched ON/OFF independently.' },
+      { q: 'Why does a calling bell use a momentary push button?', a: 'So the striker coil only energizes while pressed and does not overheat.' }
+    ],
+    mcqs: [
+      { q: 'How is a fan regulator connected with the ceiling fan?', opts: ['Parallel', 'Series on Phase wire', 'On Earth wire', 'Across N and E'], ans: 1, exp: 'It is wired in series on the Phase wire to control voltage.' },
+      { q: 'What happens if a lamp switch is mistakenly wired on the Neutral wire?', opts: ['Lamp won’t turn on', 'Lamp holder stays LIVE at 230V even when OFF', 'MCB trips', 'Bulb glows twice as bright'], ans: 1, exp: 'Opening Neutral stops current, but 230V Phase remains present at the lamp holder!' }
+    ]
+  },
+  {
+    id: 4, part: 'A', shortTitle: 'Motors & UPS Connections',
+    title: 'Electrical Connections for Motors and UPS',
+    aim: 'To study and practice wiring connections for a single-phase induction motor (with starter & earthing) and a 1 kVA Uninterruptible Power Supply (UPS).',
+    tools: ['Single-Phase Induction Motor', 'Double-Pole MCB & DOL Starter', '1 kVA UPS System', 'Critical PC Load & Connecting Wires (L, N, E)'],
+    procedure: [
+      'Motor: Wire DP MCB (L, N) → DOL Starter → Motor Terminals, and Green Earth wire from E → Motor Body.',
+      'Start Motor and observe inrush current settling to running current; test Insulation Fault with and without Earthing.',
+      'UPS: Wire Mains → UPS Input and UPS Output → Critical PC Load; simulate Mains Blackout and observe seamless Battery→Inverter takeover.'
+    ],
+    intuition: 'Earthing gives fault current a low-resistance highway to ground so the MCB trips instantly instead of shocking you. A UPS uses a Rectifier (AC→DC) to charge a Battery, and an Inverter (DC→AC) to keep your PC online with zero flicker during blackouts.',
+    formulas: ['Rectifier: AC → DC', 'Inverter: DC → AC', 'Backup Time ≈ (Battery Wh × η) / Load W'],
+    safety: ['Never run a metallic-body motor without a verified Green Earth connection.'],
+    guidedSteps: [
+      'Wire the Motor, Starter, and Green Earth wire; Power ON and press START.',
+      'Trigger an Insulation Fault WITH Earth connected (safe MCB trip), then WITHOUT Earth (Shock Hazard!).',
+      'Switch to UPS tab, wire Mains → UPS → PC Load, and toggle "Cut Mains Power (Blackout)".'
+    ],
+    viva: [
+      { q: 'Why is earthing mandatory for a motor body?', a: 'If winding insulation fails, earthing routes fault current safely to ground and immediately trips the MCB.' },
+      { q: 'What are the main internal blocks of a UPS?', a: 'Filter, Static Transfer Switch, Rectifier/Charger, Battery Bank, and Inverter.' }
+    ],
+    mcqs: [
+      { q: 'Which UPS block converts Battery DC into 230V AC during a blackout?', opts: ['Rectifier', 'Inverter', 'Filter', 'MCB'], ans: 1, exp: 'The Inverter converts DC battery power to AC.' },
+      { q: 'If a live wire touches an unearthed motor body:', opts: ['MCB trips safely', 'Motor casing becomes live at 230V (Shock Hazard)', 'Motor stops', 'Nothing happens'], ans: 1, exp: 'Without earthing, the body stays live at 230V.' }
+    ]
+  },
+  {
+    id: 5, part: 'B', shortTitle: 'Electronic Components & Safety',
+    title: 'Electronic Components, Equipment & Safety Measures',
+    aim: 'To familiarize students with commonly used electronic components, testing equipment, and ESD laboratory safety measures.',
+    tools: ['Resistors, Capacitors, Inductors, 1N4007 Diodes, NPN Transistors, 5V Relay, IC 741/555', '0–30V DC Power Supply, Multimeter, CRO, Function Generator', 'ESD Wrist Strap & Goggles'],
+    procedure: [
+      'Decode 4-band resistor color codes and verify with Ohmmeter.',
+      'Test Diode forward/reverse bias, Capacitor charging/discharging, NPN Transistor switching, and 5V Relay armature actuation.',
+      'Wear an ESD wrist strap before handling sensitive ICs.'
+    ],
+    intuition: 'Resistors limit current, Capacitors store charge, Diodes are one-way valves (0.7V Silicon drop), and Transistors/Relays let small control voltages switch larger loads.',
+    formulas: ['4-Band Resistor: (B1×10 + B2) × Multiplier ± Tol', 'Si Diode Drop: V_f ≈ 0.7 V', 'RC Time Constant: τ = R × C'],
+    safety: ['Always wear an ESD wrist strap when handling ICs.', 'Observe electrolytic capacitor polarity to prevent venting/bursting.'],
+    guidedSteps: [
+      'Build a 4.7 kΩ ±5% resistor in the 4-Band Color Code Builder.',
+      'Test 1N4007 Diode in both Forward Bias and Reverse Bias on the Breadboard Rig.',
+      'Charge & discharge the Electrolytic Capacitor, and energize the 5V Relay to hear it snap NC → NO.',
+      'Put on the ESD Wrist Strap before selecting the IC 741/555.'
+    ],
+    viva: [
+      { q: 'Difference between active and passive components?', a: 'Active components (diodes, transistors, ICs) can control current/amplify; passive (R, L, C) cannot.' },
+      { q: 'Why wear an ESD wrist strap?', a: 'It drains static electricity safely to ground through a 1 MΩ resistor so static sparks don’t fry ICs.' }
+    ],
+    mcqs: [
+      { q: 'Resistor with Brown-Black-Red-Gold equals:', opts: ['100 Ω', '1 kΩ ±5%', '10 kΩ ±5%', '100 kΩ'], ans: 1, exp: '10 × 100 = 1,000 Ω = 1 kΩ ±5%.' },
+      { q: 'Forward voltage drop of a Silicon 1N4007 diode is approx:', opts: ['0.1 V', '0.7 V', '3.3 V', '5.0 V'], ans: 1, exp: 'Silicon P-N junctions drop ~0.7V.' }
+    ]
+  },
+  {
+    id: 6, part: 'B', shortTitle: 'PC Disassembly & Assembly',
+    title: 'Disassembly and Assembly of Computers',
+    aim: 'To learn the process of disassembling and assembling a computer system to understand its internal hardware architecture.',
+    tools: ['Philips/Flat Screwdrivers', 'Antistatic ESD Wrist Strap', 'Motherboard, CPU, Heatsink & Fan, RAM, PCIe Video Card, HDD/SSD, DVD Burner, SMPS'],
+    procedure: [
+      'Shut down PC, unplug AC mains power cord, and wear Antistatic ESD Wrist Strap.',
+      'Disassemble components in safe order (RAM, GPU, Heatsink, CPU, HDD, DVD, SMPS).',
+      'Reassemble each hardware component into its matching motherboard/cabinet slot.',
+      'Reconnect AC power and press Power ON to verify BIOS POST boot.'
+    ],
+    intuition: 'Motherboard connects everything; CPU computes; RAM holds active workspace; HDD/SSD stores files permanently; SMPS converts 230V AC into +12V, +5V, +3.3V DC rails.',
+    formulas: ['SMPS Rails: +12V, +5V, +3.3V DC', 'POST: Power-On Self-Test verifies CPU, RAM, GPU, Storage'],
+    safety: ['NEVER open a PC cabinet with AC mains plugged in.', 'Hold RAM/cards by their edges while wearing an ESD wrist strap.'],
+    guidedSteps: [
+      'Complete Pre-Flight Safety: Unplug AC Power Cord & wear ESD Wrist Strap.',
+      'Switch to Assembly Mode and drag/click all hardware parts into their matching slots.',
+      'Try booting WITHOUT RAM to hear the BIOS POST error beep code!',
+      'Install all core parts, plug AC in, and boot to the OS Success screen.'
+    ],
+    viva: [
+      { q: 'What does SMPS do?', a: 'Converts 230V AC mains into regulated +12V, +5V, and +3.3V DC power for PC components.' },
+      { q: 'What is POST?', a: 'Power-On Self-Test run by BIOS/UEFI at startup to verify CPU, RAM, and GPU.' }
+    ],
+    mcqs: [
+      { q: 'Dedicated Video Cards plug into which slot?', opts: ['DIMM', 'PCIe x16', 'SATA', 'Socket AM4'], ans: 1, exp: 'Graphics cards use the high-speed PCIe x16 slot.' },
+      { q: 'Booting a PC with no RAM causes:', opts: ['Faster boot', 'POST failure with beep codes', 'SMPS explosion', 'DVD boot'], ans: 1, exp: 'BIOS halts POST and emits diagnostic error beeps.' }
+    ]
+  },
+  {
+    id: 7, part: 'B', shortTitle: 'PCB Soldering Practices',
+    title: 'Hands-on Session of Soldering Practices in a PCB',
+    aim: 'To practice soldering techniques for mounting electronic components on a printed circuit board (PCB).',
+    tools: ['25W Soldering Iron', 'Solder Wire & Flux', 'Damp Sponge', 'Desoldering Pump/Wick', 'PCB with Copper Pads, LED, Lead Cutter'],
+    procedure: [
+      'Turn ON 25W Soldering Iron (heat to ~350°C) and clean oxidized tip on damp sponge.',
+      'Apply Flux to the PCB copper pad and LED lead.',
+      'Heat the Pad + Lead junction with the iron tip and feed solder wire for 1.5s–3.2s to form a shiny concave fillet.',
+      'Trim excess leads with Lead Cutter; practice Desoldering Pump on faulty joints.'
+    ],
+    intuition: 'Flux removes copper oxides so molten solder wets both pad and lead smoothly. Too little heat = dull Cold Joint; right heat (1.5–3.2s) = shiny concave volcano fillet; too much heat (>4.5s) = charred lifted pad!',
+    formulas: ['Optimal Tip Temp: 330°C – 360°C', 'Ideal Dwell Time: 1.5 s – 3.2 s'],
+    safety: ['Iron tip reaches 350°C—never touch metal barrel; work in a ventilated area.'],
+    guidedSteps: [
+      'Turn ON the 25W Soldering Iron and wait for it to reach ~350°C.',
+      'Click "Clean Tip on Damp Sponge" and "Apply Flux".',
+      'Position Iron on Pad+Lead and hold "Feed Solder Wire" (or Spacebar) for ~2.2 seconds for a Perfect Shiny Concave Fillet!',
+      'Trim the excess LED lead with the Lead Cutter (or test Desoldering Pump on a bad joint).'
+    ],
+    viva: [
+      { q: 'What is the purpose of Flux?', a: 'Chemically removes metal oxides so molten solder flows and bonds cleanly.' },
+      { q: 'What causes a Cold Solder Joint?', a: 'Insufficient heat, dirty tip, no flux, or moving the lead while cooling.' }
+    ],
+    mcqs: [
+      { q: 'An ideal through-hole solder joint looks:', opts: ['Dull & cracked', 'Huge round ball', 'Shiny concave volcano fillet', 'Bridged to next pad'], ans: 2, exp: 'A smooth, shiny concave fillet shows proper wetting.' },
+      { q: 'Holding the iron on a pad for >5 seconds can cause:', opts: ['Stronger bond', 'Lifted/charred copper pad', 'LED to light up', 'Better flux'], ans: 1, exp: 'Excessive heat destroys the PCB adhesive.' }
+    ]
+  },
+  {
+    id: 8, part: 'B', shortTitle: 'Bridge Rectifier, Op-Amp & TIA',
+    title: 'Hands-on Session of Bridge Rectifier, Op-Amp, and Transimpedance Amplifier',
+    aim: 'To design and test full-wave bridge rectifier, op-amp (IC 741), and transimpedance amplifier circuits and observe waveforms on a CRO.',
+    tools: ['4 × 1N4007 Diodes', 'Op-Amp IC 741 (±12V)', 'InGaAs Photodiode (0.9 A/W @ 1550 nm)', 'Resistors, Capacitors, Function Generator, Dual-Channel CRO'],
+    procedure: [
+      'Bridge Rectifier: Wire Transformer → 4-Diode Bridge → Load; compare unfiltered pulsating DC vs Reservoir Capacitor filtered DC on CRO.',
+      'Op-Amp 741: Test Inverting (−Rf/Rin) and Non-Inverting (1 + Rf/Rin) gain and observe ±12V clipping.',
+      'Transimpedance Amp: Vary optical power hitting InGaAs photodiode and verify V_out = −I_photo × R_f on CRO.'
+    ],
+    intuition: 'Bridge Rectifier flips negative AC halves upward (100Hz ripple) and the Capacitor smooths them; Op-Amp 741 multiplies voltage accurately via Rf/Rin; TIA converts tiny photodiode light current into measurable voltage.',
+    formulas: ['Bridge Ripple: f_r = 2·f_in = 100 Hz', 'Inverting Op-Amp: A_v = −R_f / R_in', 'Non-Inverting: A_v = 1 + R_f / R_in', 'TIA: I_p = 0.9 A/W × P_opt,  V_out = −I_p · R_f'],
+    safety: ['Verify ±12V dual supply polarity for IC 741 and electrolytic capacitor polarity.'],
+    guidedSteps: [
+      'In Bridge Rectifier, wire the circuit (or Auto-Wire), toggle the Reservoir Capacitor, and observe Ripple Voltage on the CRO.',
+      'In Op-Amp IC 741, compare Inverting (180° phase shift) vs Non-Inverting and push gain until ±12V saturation clipping.',
+      'In Transimpedance Amp, adjust Optical Power (0–10 mW) and verify V_out = −I_photo × R_f.'
+    ],
+    viva: [
+      { q: 'Why is the ripple frequency 100 Hz for 50 Hz mains in a Bridge Rectifier?', a: 'Both positive and negative half-cycles produce positive output pulses (2 × 50 Hz = 100 Hz).' },
+      { q: 'What is Virtual Earth in an Inverting Op-Amp?', a: 'Negative feedback forces the inverting (−) input to 0V matching the grounded (+) input.' }
+    ],
+    mcqs: [
+      { q: 'Inverting Op-Amp with Rin=2kΩ, Rf=10kΩ has gain:', opts: ['+5', '−5', '+6', '−0.2'], ans: 1, exp: 'A_v = −Rf/Rin = −10/2 = −5.' },
+      { q: 'In a Bridge Rectifier, how many diodes conduct per half-cycle?', opts: ['1', '2', '3', '4'], ans: 1, exp: 'Two diagonally opposite diodes conduct each half-cycle.' }
+    ]
+  },
+  {
+    id: 9, part: 'B', shortTitle: 'Arduino Sensors & Actuators',
+    title: 'Integration of Sensors and Actuators with a Microcontroller',
+    aim: 'To interface sensors (LDR, LM35, IR) and actuators (LED, DC Motor, Servo, Buzzer) with an Arduino UNO and observe responses.',
+    tools: ['Arduino UNO', 'Sensors: LDR Light Sensor, LM35 Temp, IR Obstacle', 'Actuators: LED, DC Motor, Servo Motor, Piezo Buzzer', 'NPN Transistor Driver, 9V Battery, Arduino IDE'],
+    procedure: [
+      'Wire Sensor Output → Pin A0, Digital Pin D2 → NPN Transistor Base → Actuator.',
+      'Click "Upload Sketch & Power ON" to run the Arduino C++ program.',
+      'Vary environment sliders (Light/Temp/IR) past threshold and observe Actuator + Serial Monitor.'
+    ],
+    intuition: 'Sensors convert physical quantities into 0–5V signals; Arduino’s 10-bit ADC reads 0–1023; C++ logic compares against a threshold and drives Pin D2 (through an NPN transistor for 9V loads).',
+    formulas: ['10-bit ADC: Reading = (V_in / 5.0) × 1023', 'LM35: 10 mV / °C', 'Gate Barrier Breach: V_A0 ≥ 4.0 V (ADC ≥ 818)'],
+    safety: ['Always use an NPN transistor or relay driver for 9V DC motors—never draw >40mA from an Arduino pin.'],
+    guidedSteps: [
+      'Wire Sensor OUT → A0 and D2 → Transistor Base (or click Auto-Wire) and Upload Sketch.',
+      'Test LDR Light Sensor Gate Barrier breach at ≥ 4.0V.',
+      'Switch to LM35 Temp → DC Motor and IR Sensor → Servo Motor, watching the Serial Monitor.'
+    ],
+    viva: [
+      { q: 'What is the ADC resolution of Arduino UNO?', a: '10-bit (maps 0–5V into integer values 0 to 1023).' },
+      { q: 'Why use an NPN transistor between Pin D2 and a 9V Motor?', a: 'Arduino pins max out at 5V/40mA; the transistor safely switches the higher-current 9V supply.' }
+    ],
+    mcqs: [
+      { q: 'analogRead(A0) at 4.0V on Arduino UNO returns approx:', opts: ['400', '512', '818', '1023'], ans: 2, exp: '(4.0 / 5.0) × 1023 ≈ 818.' },
+      { q: 'LM35 output voltage at 35°C is:', opts: ['0.35 V', '3.5 V', '35 mV', '5.0 V'], ans: 0, exp: '35°C × 10 mV/°C = 350 mV = 0.35 V.' }
+    ]
+  },
+  {
+    id: 10, part: 'B', shortTitle: 'PLC & Ladder Logic Automation',
+    title: 'Demonstration of Programmable Logic Control (PLC) Circuit',
+    aim: 'To demonstrate industrial automation using a Programmable Logic Controller (PLC) and Ladder Logic programming.',
+    tools: ['PLC Kit (Siemens/Allen-Bradley/Delta)', 'Inputs: Start PB (NO), Stop PB (NC), Proximity Sensor', 'Outputs: Industrial Motor (Q0.0), System ON Lamp (Q0.1)', 'Ladder Logic Software'],
+    procedure: [
+      'Program Rung 1: Start PB (I0.0) || Motor Latch (Q0.0) in series with Stop PB NC (I0.1) → Motor Coil (Q0.0).',
+      'Program Rung 2: Motor Aux (Q0.0) → System ON Lamp (Q0.1).',
+      'Click "Download to PLC & RUN", press & release Start PB to verify latching, then press Stop PB to halt.'
+    ],
+    intuition: 'When you press momentary START, Motor (Q0.0) energizes and closes its own parallel seal-in contact—keeping the motor latched ON after you let go, until NC STOP breaks the rung.',
+    formulas: ['Latch Logic: Q0.0 = (I0.0 + Q0.0) · (NOT I0.1)', 'PLC Scan Cycle: Read Inputs → Execute Ladder → Update Outputs'],
+    safety: ['Industrial STOP buttons are wired Normally Closed (NC) for fail-safe operation if a wire breaks.'],
+    guidedSteps: [
+      'Click "Download to PLC & RUN" to start the PLC Scan Cycle.',
+      'Press & release Green START PB (I0.0) and observe the green seal-in latch keeping Motor & Lamp ON.',
+      'Press Red STOP PB (I0.1) to break the latch.',
+      'Switch to "Sensor-Controlled Conveyor Automation" preset and trigger Proximity Sensor (I0.2).'
+    ],
+    viva: [
+      { q: 'How does a PLC Latch (Seal-In) circuit work?', a: 'An output’s own NO auxiliary contact is placed in parallel with the momentary Start PB so it holds itself energized.' },
+      { q: 'Why is Stop PB wired as Normally Closed (NC)?', a: 'Fail-safe design: if the stop wire snaps, the circuit opens and stops the machine immediately.' }
+    ],
+    mcqs: [
+      { q: 'Normally Closed (NC) Ladder Logic contact symbol is:', opts: ['—| |—', '—|/|—', '—( )—', '—[ ]—'], ans: 1, exp: '—|/|— conducts when its input bit is 0.' },
+      { q: 'Correct order of a PLC Scan Cycle:', opts: ['Output→Input→Logic', 'Read Inputs→Execute Ladder→Update Outputs', 'Execute→Stop→Read', 'Random'], ans: 1, exp: 'PLCs continuously Read Inputs, Execute Program, and Update Outputs.' }
+    ]
+  }
+];
+
+/* ============================================================================
+   5. CORE NAVIGATION, HEADER, THEORY, CHECKLIST & VIVA RENDERERS
+   ============================================================================ */
+function toggleSidebar(open) {
+  document.getElementById('sidebar').classList.toggle('-translate-x-full', !open);
+  document.getElementById('sidebarBackdrop').classList.toggle('hidden', !open);
+}
+
+function renderSidebar() {
+  const nav = document.getElementById('sidebarNav');
+  const group = (label, arr) => `
+    <div>
+      <div class="px-2 mb-1.5 text-[10px] font-bold uppercase tracking-wider text-slate-400 dark:text-slate-500">${label}</div>
+      <div class="space-y-1">
+        ${arr.map(e => {
+          const active = e.id === currentExpId;
+          const done = completedExps.includes(e.id);
+          return `
+            <button onclick="selectExperiment(${e.id})" class="w-full text-left px-2.5 py-2 rounded-xl text-xs font-medium transition flex items-center gap-2.5 ${active ? 'bg-cyan-500/15 text-cyan-700 dark:text-cyan-300 border border-cyan-500/30 font-bold' : 'text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800/70 border border-transparent'}">
+              <span class="w-6 h-6 rounded-lg flex items-center justify-center text-[11px] font-bold shrink-0 ${done ? 'bg-emerald-500 text-white' : active ? 'bg-cyan-500 text-white' : 'bg-slate-200 dark:bg-slate-800 text-slate-600 dark:text-slate-400'}">${done ? '✓' : e.id}</span>
+              <span class="truncate">${e.shortTitle}</span>
+            </button>
+          `;
+        }).join('')}
+      </div>
+    </div>
+  `;
+  nav.innerHTML = group('Part A: Electrical Wiring (1–4)', EXPERIMENTS.filter(e => e.part === 'A')) +
+                  group('Part B: Electronics & Automation (5–10)', EXPERIMENTS.filter(e => e.part === 'B'));
+  document.getElementById('progressText').textContent = `${completedExps.length} / 10`;
+  document.getElementById('progressBar').style.width = `${(completedExps.length / 10) * 100}%`;
+}
+
+function updateHeaderControls() {
+  const exp = EXPERIMENTS.find(e => e.id === currentExpId);
+  document.getElementById('headerExpBadge').textContent = `Exp ${exp.id}`;
+  document.getElementById('headerPartLabel').textContent = exp.part === 'A' ? 'Part A: Electrical Wiring Practices' : 'Part B: Electronics, PC & Automation';
+  document.getElementById('headerExpTitle').textContent = exp.title;
+  document.getElementById('aiContextLabel').textContent = `Context: Exp ${exp.id} — ${exp.shortTitle}`;
+
+  const done = completedExps.includes(currentExpId);
+  const btn = document.getElementById('markCompleteBtn');
+  btn.className = done
+    ? 'px-3 py-1.5 rounded-lg text-xs font-bold border transition flex items-center gap-1.5 bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 border-emerald-500/30'
+    : 'px-3 py-1.5 rounded-lg text-xs font-semibold border transition flex items-center gap-1.5 bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 border-slate-200 dark:border-slate-700 hover:border-cyan-500';
+  btn.innerHTML = done ? `<span>✓</span><span class="hidden sm:inline">Completed</span>` : `<span>○</span><span class="hidden sm:inline">Mark Done</span>`;
+
+  document.getElementById('soundToggleBtn').innerHTML = SoundFX.enabled
+    ? `<svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M15.536 8.464a5 5 0 010 7.072m2.828-9.9a9 9 0 010 12.728M5.586 15H4a1 1 0 01-1-1v-4a1 1 0 011-1h1.586l4.707-4.707C10.923 3.663 12 4.109 12 5v14c0 .891-1.077 1.337-1.707.707L5.586 15z"/></svg>`
+    : `<svg class="w-4 h-4 text-rose-500" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M5.586 15H4a1 1 0 01-1-1v-4a1 1 0 011-1h1.586l4.707-4.707C10.923 3.663 12 4.109 12 5v14c0 .891-1.077 1.337-1.707.707L5.586 15zM17 14l2-2m0 0l2-2m-2 2l-2-2m2 2l2 2"/></svg>`;
+
+  const isDark = document.documentElement.classList.contains('dark');
+  document.getElementById('themeToggleBtn').innerHTML = isDark
+    ? `<svg class="w-4 h-4 text-amber-400" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 3v1m0 16v1m9-9h-1M4 12H3m15.364 6.364l-.707-.707M6.343 6.343l-.707-.707m12.728 0l-.707.707M6.343 17.657l-.707.707M16 12a4 4 0 11-8 0 4 4 0 018 0z"/></svg>`
+    : `<svg class="w-4 h-4 text-indigo-600" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M20.354 15.354A9 9 0 018.646 3.646 9.003 9.003 0 0012 21a9.003 9.003 0 008.354-5.646z"/></svg>`;
+}
+
+function toggleSound() { SoundFX.enabled = !SoundFX.enabled; if (SoundFX.enabled) SoundFX.click(); updateHeaderControls(); showToast(SoundFX.enabled ? 'Sound ON' : 'Sound Muted'); }
+function toggleTheme() { document.documentElement.classList.toggle('dark'); SoundFX.click(); updateHeaderControls(); }
+function toggleCurrentComplete() {
+  SoundFX.click();
+  const idx = completedExps.indexOf(currentExpId);
+  if (idx >= 0) completedExps.splice(idx, 1);
+  else { completedExps.push(currentExpId); showToast(`Exp ${currentExpId} Completed! ✓`); }
+  saveProgress();
+}
+function resetProgress() { completedExps = []; checkedSteps = {}; saveProgress(); renderMainContent(); showToast('Progress reset'); }
+function selectExperiment(id) { SoundFX.click(); currentExpId = id; toggleSidebar(false); renderSidebar(); updateHeaderControls(); renderMainContent(); }
+function switchTab(tab) { SoundFX.click(); currentTab = tab; updateTabStyles(); renderMainContent(); }
+
+function updateTabStyles() {
+  document.querySelectorAll('.tab-btn').forEach(b => {
+    const active = b.dataset.tab === currentTab;
+    b.className = `tab-btn px-3.5 py-2 rounded-lg text-xs sm:text-sm font-semibold whitespace-nowrap transition flex items-center gap-1.5 ${
+      active ? 'bg-cyan-500 text-white shadow-md shadow-cyan-500/25' : 'text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800'
+    }`;
+  });
+}
+
+function renderMainContent() {
+  cleanupActiveSim();
+  window._activeWireEngine = null;
+  const container = document.getElementById('mainContent');
+  const exp = EXPERIMENTS.find(e => e.id === currentExpId);
+
+  if (currentTab === 'sim') {
+    container.innerHTML = `<div id="simMount"></div>`;
+    const builders = { 1: buildExp1, 2: buildExp2, 3: buildExp3, 4: buildExp4, 5: buildExp5, 6: buildExp6, 7: buildExp7, 8: buildExp8, 9: buildExp9, 10: buildExp10 };
+    builders[exp.id](document.getElementById('simMount'));
+  } else if (currentTab === 'concepts') {
+    container.innerHTML = `
+      <div class="grid grid-cols-1 lg:grid-cols-3 gap-5">
+        <div class="lg:col-span-2 space-y-5">
+          <div class="bg-white dark:bg-panel border border-slate-200 dark:border-slate-800 rounded-2xl p-5">
+            <h3 class="text-xs font-bold uppercase tracking-wider text-cyan-600 dark:text-cyan-400 mb-2">Aim</h3>
+            <p class="text-sm text-slate-700 dark:text-slate-300 leading-relaxed">${exp.aim}</p>
+          </div>
+          <div class="bg-gradient-to-br from-cyan-500/10 to-indigo-600/10 border border-cyan-500/30 rounded-2xl p-5">
+            <h3 class="text-xs font-bold uppercase tracking-wider text-cyan-600 dark:text-cyan-300 mb-2">💡 Core Intuition</h3>
+            <p class="text-sm text-slate-800 dark:text-slate-200 leading-relaxed">${exp.intuition}</p>
+          </div>
+          <div class="bg-white dark:bg-panel border border-slate-200 dark:border-slate-800 rounded-2xl p-5">
+            <h3 class="text-xs font-bold uppercase tracking-wider text-slate-500 mb-3">Lab Manual Procedure</h3>
+            <ol class="space-y-2.5">
+              ${exp.procedure.map((s, i) => `<li class="flex gap-3 text-sm text-slate-700 dark:text-slate-300"><span class="w-6 h-6 rounded-full bg-slate-100 dark:bg-slate-800 text-cyan-500 font-bold text-xs flex items-center justify-center shrink-0">${i+1}</span><span>${s}</span></li>`).join('')}
+            </ol>
+          </div>
+        </div>
+        <div class="space-y-5">
+          <div class="bg-white dark:bg-panel border border-slate-200 dark:border-slate-800 rounded-2xl p-5">
+            <h3 class="text-xs font-bold uppercase tracking-wider text-slate-500 mb-3">Apparatus & Tools</h3>
+            <ul class="space-y-1.5 text-xs sm:text-sm text-slate-700 dark:text-slate-300">${exp.tools.map(t => `<li>• ${t}</li>`).join('')}</ul>
+          </div>
+          <div class="bg-white dark:bg-panel border border-slate-200 dark:border-slate-800 rounded-2xl p-5">
+            <h3 class="text-xs font-bold uppercase tracking-wider text-amber-500 mb-3">Key Formulas & Specs</h3>
+            <div class="space-y-2">${exp.formulas.map(f => `<div class="p-2.5 rounded-xl bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-800 font-mono text-xs text-amber-600 dark:text-amber-300">${f}</div>`).join('')}</div>
+          </div>
+          <div class="bg-rose-500/10 border border-rose-500/30 rounded-2xl p-5">
+            <h3 class="text-xs font-bold uppercase tracking-wider text-rose-500 mb-2">⚠️ Safety Rules</h3>
+            <ul class="space-y-1.5 text-xs text-slate-800 dark:text-rose-200">${exp.safety.map(s => `<li>• ${s}</li>`).join('')}</ul>
+          </div>
+        </div>
+      </div>
+    `;
+  } else if (currentTab === 'steps') {
+    const saved = checkedSteps[exp.id] || [];
+    container.innerHTML = `
+      <div class="max-w-3xl mx-auto bg-white dark:bg-panel border border-slate-200 dark:border-slate-800 rounded-2xl p-6">
+        <div class="flex items-center justify-between mb-4">
+          <h3 class="text-base font-bold">Manual Procedure Checklist — Exp ${exp.id}</h3>
+          <span class="px-3 py-1 rounded-full bg-cyan-500/15 text-cyan-500 text-xs font-mono font-bold">${saved.length} / ${exp.guidedSteps.length}</span>
+        </div>
+        <div class="space-y-2.5">
+          ${exp.guidedSteps.map((st, i) => {
+            const ok = saved.includes(i);
+            return `<label class="flex items-start gap-3 p-3.5 rounded-xl border cursor-pointer transition ${ok ? 'bg-emerald-500/10 border-emerald-500/30' : 'bg-slate-50 dark:bg-slate-900/50 border-slate-200 dark:border-slate-800'}"><input type="checkbox" class="mt-0.5 w-4 h-4 accent-emerald-500" ${ok?'checked':''} onchange="toggleGuidedStep(${exp.id},${i})"><span class="text-sm ${ok?'line-through text-slate-400':''}">${st}</span></label>`;
+          }).join('')}
+        </div>
+      </div>
+    `;
+  } else if (currentTab === 'viva') {
+    container.innerHTML = `
+      <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+        <div class="bg-white dark:bg-panel border border-slate-200 dark:border-slate-800 rounded-2xl p-5">
+          <h3 class="text-base font-bold mb-3">🎤 Exam Viva Voce Questions</h3>
+          <div class="space-y-2.5">
+            ${exp.viva.map((v, i) => `
+              <div class="border border-slate-200 dark:border-slate-800 rounded-xl overflow-hidden">
+                <button onclick="document.getElementById('va-${i}').classList.toggle('hidden'); SoundFX.click();" class="w-full text-left p-3.5 bg-slate-50 dark:bg-slate-900/60 text-sm font-semibold flex justify-between"><span>Q${i+1}. ${v.q}</span><span class="text-cyan-500 text-xs">Reveal ▾</span></button>
+                <div id="va-${i}" class="hidden p-3.5 text-xs sm:text-sm text-slate-700 dark:text-slate-300 border-t border-slate-200 dark:border-slate-800"><strong class="text-emerald-500">Ans:</strong> ${v.a}</div>
+              </div>
+            `).join('')}
+          </div>
+        </div>
+        <div class="bg-white dark:bg-panel border border-slate-200 dark:border-slate-800 rounded-2xl p-5">
+          <h3 class="text-base font-bold mb-3">📝 Quick Practice Quiz</h3>
+          <div class="space-y-4">
+            ${exp.mcqs.map((m, qi) => `
+              <div class="p-4 rounded-xl bg-slate-50 dark:bg-slate-900/50 border border-slate-200 dark:border-slate-800">
+                <p class="text-sm font-semibold mb-2.5">${qi+1}. ${m.q}</p>
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                  ${m.opts.map((o, oi) => `<button onclick="checkMCQ(${qi},${oi},${m.ans},'${m.exp.replace(/'/g,"\\'")}')" class="mcq-${qi} text-left px-3 py-2 rounded-lg text-xs font-medium border border-slate-200 dark:border-slate-700 bg-white dark:bg-panel hover:border-cyan-500">${String.fromCharCode(65+oi)}. ${o}</button>`).join('')}
+                </div>
+                <div id="mcq-fb-${qi}" class="hidden mt-2.5 text-xs p-2.5 rounded-lg"></div>
+              </div>
+            `).join('')}
+          </div>
+        </div>
+      </div>
+    `;
+  }
+}
+
+function toggleGuidedStep(expId, idx) {
+  SoundFX.click();
+  if (!checkedSteps[expId]) checkedSteps[expId] = [];
+  const arr = checkedSteps[expId];
+  const p = arr.indexOf(idx);
+  if (p >= 0) arr.splice(p, 1); else arr.push(idx);
+  if (arr.length === EXPERIMENTS.find(e => e.id === expId).guidedSteps.length && !completedExps.includes(expId)) {
+    completedExps.push(expId);
+    showToast(`Exp ${expId} Completed! ✓`);
+  }
+  saveProgress();
+  renderMainContent();
+}
+
+function checkMCQ(qi, chosen, correct, expTxt) {
+  document.querySelectorAll(`.mcq-${qi}`).forEach((b, i) => {
+    b.classList.remove('border-emerald-500', 'bg-emerald-500/15', 'border-rose-500', 'bg-rose-500/15');
+    if (i === correct) b.classList.add('border-emerald-500', 'bg-emerald-500/15');
+    else if (i === chosen) b.classList.add('border-rose-500', 'bg-rose-500/15');
+  });
+  const fb = document.getElementById(`mcq-fb-${qi}`);
+  fb.className = `mt-2.5 text-xs p-2.5 rounded-lg ${chosen === correct ? 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300' : 'bg-rose-500/15 text-rose-700 dark:text-rose-300'}`;
+  fb.innerHTML = chosen === correct ? `<strong>✓ Correct!</strong> ${expTxt}` : `<strong>✗ Try again.</strong> ${expTxt}`;
+  chosen === correct ? SoundFX.beep() : SoundFX.trip();
+}
+
+function hudHTML(id, initial) {
+  return `
+    <div id="${id}-box" class="mb-3 p-3 rounded-xl border bg-cyan-500/10 border-cyan-500/30 flex items-start gap-2.5 text-xs sm:text-sm">
+      <span class="w-2.5 h-2.5 rounded-full bg-cyan-400 animate-pulse mt-1 shrink-0"></span>
+      <div><strong class="uppercase text-[10px] tracking-wider text-cyan-600 dark:text-cyan-400 block">Circuit Inspector / Live HUD</strong><span id="${id}">${initial}</span></div>
+    </div>
+  `;
+}
+
+/* ============================================================================
+   EXP 1: TOOLS, PPE DRAG-AND-DROP & LIVE 230V SOCKET + LINE TESTER + DMM
+   ============================================================================ */
+function buildExp1(mount) {
+  const ppeState = { gloves: false, shoes: false, goggles: false, mat: false };
+  let mainOn = true;
+  let activeTool = 'tester'; // 'tester' | 'dmm'
+  let dmmMode = 'ACV'; // 'OFF' | 'ACV' | 'DCV' | 'CONT'
+  let capTouched = false;
+  let testerPos = null; // 'L' | 'N' | 'E'
+  let probeRed = 'L', probeBlack = 'N';
+  let wireBroken = false;
+
+  const toolCards = [
+    { name: 'Flat/Philips Screwdrivers', icon: '🪛', tip: 'Tighten/loosen terminal screws on switches, sockets, and MCBs.' },
+    { name: 'Combination & Nose Pliers', icon: '🔧', tip: 'Grip, twist, bend, and cut copper conductors safely behind insulated guards.' },
+    { name: 'Wire Stripper', icon: '✂️', tip: 'Strips PVC insulation cleanly without nicking copper strands.' },
+    { name: 'Insulation Tape', icon: '📼', tip: 'Insulates bare copper joints with 50% overlapping wraps.' },
+    { name: 'Electric Drill', icon: '🔫', tip: 'Mounts switchboards; always wear goggles and check for concealed wires.' },
+    { name: 'Test Lamp', icon: '💡', tip: 'Verifies 230V supply presence and earthing path.' }
+  ];
+
+  function allPPE() { return Object.values(ppeState).every(Boolean); }
+
+  function renderExp1() {
+    let dmmDisp = 'OFF';
+    if (dmmMode === 'ACV') {
+      if (!mainOn) dmmDisp = '0.0 V AC';
+      else if ((probeRed === 'L' && probeBlack === 'N') || (probeRed === 'N' && probeBlack === 'L')) dmmDisp = '230.4 V AC';
+      else if ((probeRed === 'L' && probeBlack === 'E') || (probeRed === 'E' && probeBlack === 'L')) dmmDisp = '229.8 V AC';
+      else if ((probeRed === 'N' && probeBlack === 'E') || (probeRed === 'E' && probeBlack === 'N')) dmmDisp = '0.2 V AC';
+      else dmmDisp = '0.0 V AC';
+    } else if (dmmMode === 'DCV') {
+      dmmDisp = '0.00 V DC';
+    } else if (dmmMode === 'CONT') {
+      dmmDisp = wireBroken ? 'OL (OPEN)' : '0.2 Ω  🔊';
+    }
+
+    const neonOn = activeTool === 'tester' && mainOn && testerPos === 'L' && capTouched;
+
+    mount.innerHTML = `
+      ${hudHTML('e1-hud', allPPE() ? '✓ All PPE Equipped! Safe to probe the live 230V 3-pin socket.' : '⚠️ Equip all 4 PPE items onto the Technician Avatar before touching the live 230V socket!')}
+      <div class="grid grid-cols-1 lg:grid-cols-12 gap-4">
+        <!-- Left: PPE Drag & Drop Avatar -->
+        <div class="lg:col-span-4 bg-white dark:bg-panel border border-slate-200 dark:border-slate-800 rounded-2xl p-4 flex flex-col justify-between">
+          <div>
+            <h3 class="text-sm font-bold mb-1">🛡️ PPE Safety Station</h3>
+            <p class="text-[11px] text-slate-500 mb-3">Drag or click PPE items onto the Technician</p>
+            <div class="grid grid-cols-2 gap-2 mb-3">
+              ${[
+                { k: 'gloves', lbl: '🧤 Rubber Gloves' },
+                { k: 'shoes', lbl: '🥾 Safety Shoes' },
+                { k: 'goggles', lbl: '🥽 Safety Goggles' },
+                { k: 'mat', lbl: '🟩 Insulated Mat' }
+              ].map(p => `
+                <button draggable="true" ondragstart="event.dataTransfer.setData('ppe','${p.k}')" onclick="e1Equip('${p.k}')" class="p-2 rounded-xl text-xs font-bold border transition ${ppeState[p.k] ? 'bg-emerald-500/15 border-emerald-500 text-emerald-500' : 'bg-slate-50 dark:bg-slate-900 border-slate-200 dark:border-slate-700 hover:border-cyan-500'}">
+                  ${ppeState[p.k] ? '✓ ' : ''}${p.lbl}
+                </button>
+              `).join('')}
+            </div>
+          </div>
+          <!-- Drop Target Avatar -->
+          <div ondragover="event.preventDefault()" ondrop="e1DropPPE(event)" class="p-3 rounded-xl bg-slate-900 border-2 border-dashed ${allPPE() ? 'border-emerald-500' : 'border-amber-500/60'} flex flex-col items-center">
+            <svg viewBox="0 0 160 150" class="w-36 h-32">
+              <!-- Insulated Mat -->
+              <rect x="25" y="132" width="110" height="12" rx="4" fill="${ppeState.mat ? '#22c55e' : '#334155'}" stroke="${ppeState.mat ? '#86efac' : '#475569'}"/>
+              <!-- Head & Goggles -->
+              <circle cx="80" cy="34" r="18" fill="#cbd5e1"/>
+              ${ppeState.goggles ? `<rect x="66" y="28" width="28" height="10" rx="4" fill="#38bdf8" stroke="#0284c7" stroke-width="2"/>` : ''}
+              <!-- Body -->
+              <rect x="58" y="54" width="44" height="46" rx="10" fill="#3b82f6"/>
+              <!-- Gloves -->
+              <circle cx="46" cy="84" r="9" fill="${ppeState.gloves ? '#f59e0b' : '#cbd5e1'}"/>
+              <circle cx="114" cy="84" r="9" fill="${ppeState.gloves ? '#f59e0b' : '#cbd5e1'}"/>
+              <!-- Legs & Safety Shoes -->
+              <rect x="64" y="100" width="12" height="24" fill="#1e293b"/>
+              <rect x="84" y="100" width="12" height="24" fill="#1e293b"/>
+              <rect x="58" y="122" width="20" height="10" rx="3" fill="${ppeState.shoes ? '#eab308' : '#475569'}"/>
+              <rect x="82" y="122" width="20" height="10" rx="3" fill="${ppeState.shoes ? '#eab308' : '#475569'}"/>
+            </svg>
+            <span class="text-[11px] font-bold mt-1 ${allPPE() ? 'text-emerald-400' : 'text-amber-400'}">${allPPE() ? '✓ TECHNICIAN PROTECTED' : 'Drop PPE Here'}</span>
+          </div>
+        </div>
+
+        <!-- Center & Right: Live 230V Socket + Line Tester + Multimeter -->
+        <div class="lg:col-span-8 bg-white dark:bg-panel border border-slate-200 dark:border-slate-800 rounded-2xl p-4 lab-grid space-y-4">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <div class="flex gap-2">
+              <button onclick="e1Tool('tester')" class="px-3 py-1.5 rounded-lg text-xs font-bold ${activeTool==='tester'?'bg-cyan-500 text-white':'bg-slate-200 dark:bg-slate-800'}">🔦 Line Tester</button>
+              <button onclick="e1Tool('dmm')" class="px-3 py-1.5 rounded-lg text-xs font-bold ${activeTool==='dmm'?'bg-cyan-500 text-white':'bg-slate-200 dark:bg-slate-800'}">📟 Digital Multimeter</button>
+            </div>
+            <button onclick="e1Main()" class="px-3.5 py-1.5 rounded-lg text-xs font-extrabold shadow ${mainOn ? 'bg-emerald-500 text-white' : 'bg-rose-500 text-white'}">
+              ⚡ MAIN 230V: ${mainOn ? 'ON' : 'OFF'}
+            </button>
+          </div>
+
+          <div class="grid grid-cols-1 md:grid-cols-2 gap-4 items-center">
+            <!-- Indian 3-Pin Socket -->
+            <div class="flex flex-col items-center p-3 rounded-xl bg-slate-900/70 border border-slate-700">
+              <svg viewBox="0 0 220 180" class="w-48 h-40 select-none">
+                <rect x="30" y="10" width="160" height="160" rx="20" fill="#1e293b" stroke="#64748b" stroke-width="3"/>
+                <g class="cursor-pointer" onclick="e1Probe('E')">
+                  <circle cx="110" cy="52" r="16" fill="#0f172a" stroke="#22c55e" stroke-width="3.5"/>
+                  <text x="110" y="56" text-anchor="middle" fill="#4ade80" font-size="12" font-weight="bold">E</text>
+                </g>
+                <g class="cursor-pointer" onclick="e1Probe('N')">
+                  <circle cx="70" cy="116" r="13" fill="#0f172a" stroke="#94a3b8" stroke-width="3.5"/>
+                  <text x="70" y="120" text-anchor="middle" fill="#cbd5e1" font-size="12" font-weight="bold">N</text>
+                </g>
+                <g class="cursor-pointer" onclick="e1Probe('L')">
+                  <circle cx="150" cy="116" r="13" fill="#0f172a" stroke="#ef4444" stroke-width="3.5"/>
+                  <text x="150" y="120" text-anchor="middle" fill="#f87171" font-size="12" font-weight="bold">L</text>
+                </g>
+                <text x="110" y="156" text-anchor="middle" fill="#94a3b8" font-size="10">Click E, N, or L Pin</text>
+              </svg>
+            </div>
+
+            <!-- Instrument Panel -->
+            <div class="p-4 rounded-xl bg-slate-900 border border-slate-700 space-y-3">
+              ${activeTool === 'tester' ? `
+                <div class="flex items-center justify-between">
+                  <span class="text-xs font-bold text-amber-400">🔦 Neon Line Tester</span>
+                  <span class="text-[11px] font-mono text-slate-400">Pin: ${testerPos || 'None'}</span>
+                </div>
+                <div class="flex items-center justify-center py-3">
+                  <div class="w-44 h-10 rounded-full bg-amber-500/20 border-2 border-amber-500/50 flex items-center justify-between px-3">
+                    <span class="text-[10px] font-mono text-slate-300">TIP</span>
+                    <div class="w-6 h-6 rounded-full transition ${neonOn ? 'bg-orange-500 glow-amber' : 'bg-slate-700'}"></div>
+                    <span class="text-[10px] font-mono text-slate-300">CAP</span>
+                  </div>
+                </div>
+                <button onmousedown="e1Cap(true)" onmouseup="e1Cap(false)" ontouchstart="e1Cap(true)" ontouchend="e1Cap(false)" class="w-full py-2 rounded-xl text-xs font-bold bg-amber-500 hover:bg-amber-600 text-white select-none">
+                  👆 Hold to Touch Metallic Cap
+                </button>
+                <p class="text-[11px] text-slate-400 text-center">${neonOn ? '🔥 NEON GLOWING! Live 230V Phase Confirmed.' : 'Select pin L, N, or E and hold Metallic Cap.'}</p>
+              ` : `
+                <div class="flex items-center justify-between">
+                  <span class="text-xs font-bold text-cyan-400">📟 Digital Multimeter</span>
+                  <div class="flex gap-1">
+                    ${['OFF','ACV','DCV','CONT'].map(m => `<button onclick="e1DMM('${m}')" class="px-2 py-0.5 rounded text-[10px] font-bold ${dmmMode===m?'bg-cyan-500 text-white':'bg-slate-800 text-slate-400'}">${m}</button>`).join('')}
+                  </div>
+                </div>
+                <div class="p-3 rounded-lg bg-[#0d1f16] border border-emerald-800 text-right font-mono text-2xl font-bold text-emerald-400">${dmmDisp}</div>
+                ${dmmMode === 'CONT' ? `
+                  <div class="flex gap-2">
+                    <button onclick="e1TestWire()" class="flex-1 py-1.5 rounded-lg text-xs font-bold bg-emerald-600 text-white">Test Copper Wire</button>
+                    <button onclick="e1BreakWire()" class="px-3 py-1.5 rounded-lg text-xs font-bold bg-slate-700 text-slate-200">${wireBroken ? 'Fix Wire' : 'Break Wire'}</button>
+                  </div>
+                ` : `
+                  <div class="grid grid-cols-2 gap-2 text-xs">
+                    <label class="text-rose-400 font-bold">Red Probe:
+                      <select onchange="e1SetProbe('r', this.value)" class="w-full mt-1 p-1 rounded bg-slate-800 text-white">
+                        ${['L','N','E'].map(p => `<option ${probeRed===p?'selected':''}>${p}</option>`).join('')}
+                      </select>
+                    </label>
+                    <label class="text-slate-300 font-bold">Black Probe:
+                      <select onchange="e1SetProbe('b', this.value)" class="w-full mt-1 p-1 rounded bg-slate-800 text-white">
+                        ${['L','N','E'].map(p => `<option ${probeBlack===p?'selected':''}>${p}</option>`).join('')}
+                      </select>
+                    </label>
+                  </div>
+                `}
+              `}
+            </div>
+          </div>
+
+          <!-- Tool Showcase Strip -->
+          <div class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-6 gap-2 pt-2 border-t border-slate-200 dark:border-slate-800">
+            ${toolCards.map((t, i) => `
+              <button onclick="showToast('${t.name}: ${t.tip}')" class="p-2 rounded-xl bg-slate-50 dark:bg-slate-900/70 border border-slate-200 dark:border-slate-800 hover:border-cyan-500 text-center transition">
+                <div class="text-xl">${t.icon}</div>
+                <div class="text-[10px] font-semibold mt-0.5 leading-tight">${t.name}</div>
+              </button>
+            `).join('')}
+          </div>
+        </div>
+      </div>
+    `;
+  }
+
+  window.e1Equip = (k) => { SoundFX.snap(); ppeState[k] = !ppeState[k]; renderExp1(); };
+  window.e1DropPPE = (e) => { e.preventDefault(); const k = e.dataTransfer.getData('ppe'); if (k) { SoundFX.snap(); ppeState[k] = true; renderExp1(); } };
+  window.e1Main = () => { SoundFX.click(); mainOn = !mainOn; renderExp1(); };
+  window.e1Tool = (t) => { SoundFX.click(); activeTool = t; renderExp1(); };
+  window.e1DMM = (m) => { SoundFX.click(); dmmMode = m; renderExp1(); };
+  window.e1SetProbe = (which, val) => { SoundFX.click(); if (which === 'r') probeRed = val; else probeBlack = val; renderExp1(); };
+  window.e1BreakWire = () => { SoundFX.click(); wireBroken = !wireBroken; renderExp1(); };
+  window.e1TestWire = () => { if (!wireBroken) SoundFX.beep(); else SoundFX.click(); renderExp1(); };
+  window.e1Probe = (pin) => {
+    if (mainOn && !allPPE()) { SoundFX.trip(); showToast('⚠️ SAFETY ALERT: Equip all 4 PPE items before probing live 230V!'); return; }
+    SoundFX.click();
+    testerPos = pin;
+    renderExp1();
+  };
+  window.e1Cap = (down) => {
+    if (down && mainOn && !allPPE()) { SoundFX.trip(); showToast('⚠️ Equip all 4 PPE items first!'); return; }
+    capTouched = down;
+    if (down && mainOn && testerPos === 'L') SoundFX.beep();
+    renderExp1();
+  };
+  renderExp1();
+}
+
+/* ============================================================================
+   EXP 2: WIRE-IT-YOURSELF FUSE, 16A MCB & DISTRIBUTION BOX
+   ============================================================================ */
+function buildExp2(mount) {
+  let mainOn = false, mcbOn = true, fuseIntact = true, loadA = 6, sparkNow = false;
+
+  const terms = {
+    mL: { x: 55, y: 80, color: '#ef4444', label: 'Mains L' },
+    mN: { x: 55, y: 205, color: '#64748b', label: 'Mains N' },
+    mE: { x: 55, y: 270, color: '#22c55e', label: 'Mains E' },
+    fIn: { x: 145, y: 80, color: '#ef4444', label: 'Fuse In' },
+    fOut: { x: 225, y: 80, color: '#ef4444', label: 'Fuse Out' },
+    mcbIn: { x: 295, y: 80, color: '#ef4444', label: 'MCB In' },
+    mcbOut: { x: 365, y: 80, color: '#ef4444', label: 'MCB Out' },
+    dbN1: { x: 430, y: 205, color: '#64748b', label: 'N-Bus In' },
+    dbN2: { x: 510, y: 205, color: '#64748b', label: 'N-Bus Out' },
+    dbE1: { x: 430, y: 270, color: '#22c55e', label: 'E-Bus' },
+    bL: { x: 615, y: 120, color: '#ef4444', label: 'Bulb L' },
+    bN: { x: 615, y: 180, color: '#64748b', label: 'Bulb N' }
+  };
+
+  const engine = new WireEngine('e2-svg', terms, () => renderExp2());
+  window._activeWireEngine = engine;
+  const preset = [['mL','fIn'], ['fOut','mcbIn'], ['mcbOut','bL'], ['mN','dbN1'], ['dbN2','bN'], ['mE','dbE1']];
+  engine.setPreset(preset);
+
+  function evaluate() {
+    const bridges = [['dbN1','dbN2']];
+    if (fuseIntact) bridges.push(['fIn','fOut']);
+    if (mcbOn) bridges.push(['mcbIn','mcbOut']);
+
+    const shortCkt = mainOn && engine.isConnected('mL', 'mN', bridges);
+    if (shortCkt) {
+      fuseIntact = false; mcbOn = false; sparkNow = true; SoundFX.spark();
+      setTimeout(() => { sparkNow = false; renderExp2(); }, 900);
+      return { lit: false, msg: '⚡ DIRECT SHORT CIRCUIT (L–N)! Fuse blew & MCB tripped!', type: 'danger' };
+    }
+    const phaseOk = engine.isConnected('mL', 'bL', bridges);
+    const neutralOk = engine.isConnected('mN', 'bN', bridges);
+    const earthed = engine.isConnected('mE', 'dbE1');
+
+    if (!mainOn) return { lit: false, msg: 'Circuit wired. Flip MAIN POWER ON to test!', type: 'info' };
+    if (!fuseIntact) return { lit: false, msg: '🔥 Fuse Wire BLOWN! Click "Replace Fuse Wire" to restore.', type: 'danger' };
+    if (!mcbOn) return { lit: false, msg: 'MCB is OFF / Tripped. Flip MCB lever ON to energize load.', type: 'warn' };
+    if (phaseOk && neutralOk) {
+      if (loadA > 16) {
+        mcbOn = false; SoundFX.trip();
+        return { lit: false, msg: `⚠️ OVERLOAD (${loadA}A > 16A)! MCB tripped automatically to protect the circuit.`, type: 'warn' };
+      }
+      return { lit: true, msg: `✓ NORMAL OPERATION: ${loadA}A flowing safely through Fuse → 16A MCB → Bulb. ${earthed ? 'DB Earthed ✓' : '(Connect Mains E → E-Bus!)'}`, type: 'ok' };
+    }
+    return { lit: false, msg: 'Circuit incomplete! Connect Mains L → Fuse → MCB → Bulb L, and Mains N → N-Bus → Bulb N.', type: 'warn' };
+  }
+
+  function renderExp2() {
+    const st = evaluate();
+    mount.innerHTML = `
+      ${hudHTML('e2-hud', st.msg)}
+      <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
+        <div class="flex flex-wrap gap-2">
+          <button onclick="e2Main()" class="px-4 py-2 rounded-xl text-xs font-extrabold shadow ${mainOn?'bg-emerald-500 text-white':'bg-rose-500 text-white'}">⚡ MAIN POWER: ${mainOn?'ON':'OFF'}</button>
+          <button onclick="e2Auto()" class="px-3 py-2 rounded-xl text-xs font-bold bg-cyan-500/15 text-cyan-600 dark:text-cyan-400 border border-cyan-500/30">✨ Auto-Wire</button>
+          <button onclick="e2Clear()" class="px-3 py-2 rounded-xl text-xs font-bold bg-slate-200 dark:bg-slate-800">🗑️ Clear Wires</button>
+        </div>
+        <div class="flex flex-wrap gap-2">
+          <button onclick="e2Short()" class="px-3 py-2 rounded-xl text-xs font-bold bg-rose-500 hover:bg-rose-600 text-white">⚡ Simulate Short Circuit</button>
+          <button onclick="e2RepFuse()" class="px-3 py-2 rounded-xl text-xs font-bold bg-amber-500 hover:bg-amber-600 text-white">🔧 Replace Fuse</button>
+        </div>
+      </div>
+
+      <div class="grid grid-cols-1 lg:grid-cols-12 gap-4">
+        <div class="lg:col-span-9 bg-white dark:bg-panel border border-slate-200 dark:border-slate-800 rounded-2xl p-3 lab-grid overflow-x-auto">
+          <svg id="e2-svg" viewBox="0 0 700 320" class="w-full min-w-[580px] h-auto select-none"
+               onmousemove="window._activeWireEngine && window._activeWireEngine.onMove(event)"
+               onmouseup="window._activeWireEngine && window._activeWireEngine.onCancel()">
+            <!-- Mains Block -->
+            <rect x="15" y="45" width="75" height="250" rx="12" fill="#0f172a" stroke="#475569" stroke-width="2"/>
+            <text x="52" y="34" text-anchor="middle" fill="#94a3b8" font-size="11" font-weight="bold">230V MAINS</text>
+
+            <!-- Porcelain Fuse -->
+            <rect x="135" y="55" width="100" height="50" rx="8" fill="#1e293b" stroke="#fbbf24" stroke-width="2"/>
+            <line x1="155" y1="80" x2="215" y2="80" stroke="${fuseIntact?'#fbbf24':'#ef4444'}" stroke-width="3" stroke-dasharray="${fuseIntact?'none':'10 20'}"/>
+            <text x="185" y="45" text-anchor="middle" fill="#fbbf24" font-size="11" font-weight="bold">20A FUSE</text>
+
+            <!-- 16A MCB -->
+            <g class="cursor-pointer" onclick="e2MCB()">
+              <rect x="285" y="45" width="90" height="72" rx="10" fill="#0f172a" stroke="#38bdf8" stroke-width="2.5"/>
+              <rect x="315" y="${mcbOn?62:82}" width="30" height="16" rx="3" fill="${mcbOn?'#10b981':'#ef4444'}"/>
+              <text x="330" y="36" text-anchor="middle" fill="#38bdf8" font-size="11" font-weight="bold">16A MCB (${mcbOn?'ON':'OFF'})</text>
+            </g>
+
+            <!-- Distribution Box -->
+            <rect x="405" y="155" width="140" height="145" rx="12" fill="rgba(30,41,59,0.5)" stroke="#64748b" stroke-width="2" stroke-dasharray="6 4"/>
+            <text x="475" y="146" text-anchor="middle" fill="#94a3b8" font-size="11" font-weight="bold">DISTRIBUTION BOX</text>
+            <rect x="422" y="197" width="96" height="16" rx="4" fill="#334155" stroke="#94a3b8"/>
+            <rect x="422" y="262" width="96" height="16" rx="4" fill="#14532d" stroke="#22c55e"/>
+
+            <!-- Bulb Load -->
+            <circle cx="645" cy="150" r="32" fill="${st.lit?'#fbbf24':'#334155'}" stroke="${st.lit?'#fef08a':'#64748b'}" stroke-width="3" class="${st.lit?'glow-amber':''}"/>
+            <text x="645" y="200" text-anchor="middle" fill="#cbd5e1" font-size="11" font-weight="bold">BULB LOAD</text>
+
+            ${sparkNow ? `<text x="185" y="88" text-anchor="middle" font-size="34" class="spark-anim">💥</text>` : ''}
+
+            ${engine.renderWiresSVG(() => st.lit)}
+            ${engine.renderTerminalsSVG()}
+          </svg>
+        </div>
+
+        <div class="lg:col-span-3 bg-white dark:bg-panel border border-slate-200 dark:border-slate-800 rounded-2xl p-4 space-y-4">
+          <h3 class="text-sm font-bold">Load & Breaker</h3>
+          <div>
+            <div class="flex justify-between text-xs font-bold mb-1"><span>Load Current</span><span class="font-mono text-cyan-500">${loadA} A</span></div>
+            <input type="range" min="1" max="24" value="${loadA}" oninput="e2Load(this.value)" class="w-full accent-cyan-500">
+            <div class="flex justify-between text-[10px] text-slate-400"><span>1A</span><span>16A MCB</span><span>24A</span></div>
+          </div>
+          <button onclick="e2MCB()" class="w-full py-2 rounded-xl text-xs font-bold ${mcbOn?'bg-emerald-500 text-white':'bg-rose-500 text-white'}">Flip MCB Lever (${mcbOn?'ON':'OFF'})</button>
+          <p class="text-[11px] text-slate-500">Drag between glowing terminals to wire. Click any wire to delete it.</p>
+        </div>
+      </div>
+    `;
+    setLiveHUD('e2-hud', st.msg, st.type);
+  }
+
+  window.e2Main = () => { SoundFX.click(); mainOn = !mainOn; renderExp2(); };
+  window.e2MCB = () => { SoundFX.click(); if (!mcbOn && loadA > 16) loadA = 6; mcbOn = !mcbOn; renderExp2(); };
+  window.e2Load = (v) => { loadA = parseInt(v); renderExp2(); };
+  window.e2Auto = () => { fuseIntact = true; mcbOn = true; engine.setPreset(preset); };
+  window.e2Clear = () => engine.clear();
+  window.e2RepFuse = () => { SoundFX.snap(); fuseIntact = true; loadA = 6; renderExp2(); };
+  window.e2Short = () => {
+    if (!mainOn) { showToast('Turn MAIN POWER ON first!'); return; }
+    fuseIntact = false; mcbOn = false; sparkNow = true; SoundFX.spark();
+    renderExp2();
+    setTimeout(() => { sparkNow = false; renderExp2(); }, 900);
+  };
+  renderExp2();
+}
+
+/* ============================================================================
+   EXP 3: WIRE-IT-YOURSELF LAMP, 5-STEP FAN REGULATOR & CALLING BELL
+   ============================================================================ */
+function buildExp3(mount) {
+  let sub = 'lamp'; // 'lamp' | 'fan' | 'bell'
+  let mainOn = true, swOn = false, fanStep = 3, bellHeld = false;
+
+  const configs = {
+    lamp: {
+      terms: { mL:{x:60,y:90,color:'#ef4444',label:'Mains L'}, mN:{x:60,y:210,color:'#64748b',label:'Mains N'}, s1:{x:210,y:90,color:'#ef4444',label:'SW In'}, s2:{x:290,y:90,color:'#ef4444',label:'SW Out'}, l1:{x:470,y:115,color:'#ef4444',label:'Lamp 1'}, l2:{x:470,y:185,color:'#64748b',label:'Lamp 2'} },
+      preset: [['mL','s1'], ['s2','l1'], ['mN','l2']]
+    },
+    fan: {
+      terms: { mL:{x:50,y:90,color:'#ef4444',label:'Mains L'}, mN:{x:50,y:210,color:'#64748b',label:'Mains N'}, s1:{x:165,y:90,color:'#ef4444',label:'SW In'}, s2:{x:235,y:90,color:'#ef4444',label:'SW Out'}, r1:{x:310,y:90,color:'#f59e0b',label:'Reg In'}, r2:{x:385,y:90,color:'#f59e0b',label:'Reg Out'}, l1:{x:520,y:115,color:'#ef4444',label:'Fan L'}, l2:{x:520,y:185,color:'#64748b',label:'Fan N'} },
+      preset: [['mL','s1'], ['s2','r1'], ['r2','l1'], ['mN','l2']]
+    },
+    bell: {
+      terms: { mL:{x:60,y:90,color:'#ef4444',label:'Mains L'}, mN:{x:60,y:210,color:'#64748b',label:'Mains N'}, s1:{x:210,y:90,color:'#f59e0b',label:'PB In'}, s2:{x:290,y:90,color:'#f59e0b',label:'PB Out'}, l1:{x:470,y:115,color:'#ef4444',label:'Bell L'}, l2:{x:470,y:185,color:'#64748b',label:'Bell N'} },
+      preset: [['mL','s1'], ['s2','l1'], ['mN','l2']]
+    }
+  };
+
+  let engine = new WireEngine('e3-svg', configs[sub].terms, () => renderExp3());
+  window._activeWireEngine = engine;
+  engine.setPreset(configs[sub].preset);
+
+  function renderExp3() {
+    const bridges = [];
+    if (sub === 'lamp' && swOn) bridges.push(['s1','s2']);
+    if (sub === 'fan' && swOn && fanStep > 0) { bridges.push(['s1','s2']); bridges.push(['r1','r2']); }
+    if (sub === 'bell' && bellHeld) bridges.push(['s1','s2']);
+
+    const active = mainOn && engine.isConnected('mL', 'l1', bridges) && engine.isConnected('mN', 'l2', bridges);
+    const swOnNeutral = mainOn && engine.isConnected('mL', 'l1') && !engine.isConnected('mL', 's1') && engine.isConnected('mN', 's1');
+
+    let msg = active ? `✓ ${sub.toUpperCase()} ENERGIZED! Current flowing smoothly.` : `Wire the ${sub} circuit and operate the switch/controls.`;
+    let type = active ? 'ok' : 'info';
+    if (swOnNeutral) { msg = '⚠️ SAFETY WARNING: Switch is wired on NEUTRAL! The load stays LIVE at 230V even when OFF!'; type = 'danger'; }
+
+    const rpms = [0, 90, 150, 220, 290, 360];
+    const durs = [0, 1.3, 0.9, 0.6, 0.38, 0.2];
+
+    mount.innerHTML = `
+      ${hudHTML('e3-hud', msg)}
+      <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
+        <div class="flex gap-1.5">
+          ${[['lamp','💡 Lamp'],['fan','🌀 Ceiling Fan'],['bell','🔔 Calling Bell']].map(([k,l]) => `
+            <button onclick="e3Sub('${k}')" class="px-3.5 py-2 rounded-xl text-xs font-bold ${sub===k?'bg-cyan-500 text-white':'bg-slate-200 dark:bg-slate-800'}">${l}</button>
+          `).join('')}
+        </div>
+        <div class="flex gap-2">
+          <button onclick="e3Main()" class="px-3.5 py-2 rounded-xl text-xs font-extrabold ${mainOn?'bg-emerald-500 text-white':'bg-rose-500 text-white'}">⚡ POWER: ${mainOn?'ON':'OFF'}</button>
+          <button onclick="e3Auto()" class="px-3 py-2 rounded-xl text-xs font-bold bg-cyan-500/15 text-cyan-500 border border-cyan-500/30">✨ Auto-Wire</button>
+          <button onclick="e3Clear()" class="px-3 py-2 rounded-xl text-xs font-bold bg-slate-200 dark:bg-slate-800">🗑️ Clear</button>
+        </div>
+      </div>
+
+      <div class="bg-white dark:bg-panel border border-slate-200 dark:border-slate-800 rounded-2xl p-4 lab-grid overflow-x-auto">
+        <svg id="e3-svg" viewBox="0 0 640 270" class="w-full min-w-[520px] h-auto select-none"
+             onmousemove="window._activeWireEngine && window._activeWireEngine.onMove(event)"
+             onmouseup="window._activeWireEngine && window._activeWireEngine.onCancel()">
+          <!-- Mains -->
+          <rect x="20" y="55" width="75" height="190" rx="12" fill="#0f172a" stroke="#475569" stroke-width="2"/>
+          <text x="57" y="45" text-anchor="middle" fill="#94a3b8" font-size="11" font-weight="bold">230V AC</text>
+
+          <!-- Switch / Push Button -->
+          <g class="cursor-pointer" onclick="${sub==='bell'?'':'e3ToggleSW()'}">
+            <rect x="${sub==='fan'?155:200}" y="65" width="${sub==='fan'?90:100}" height="50" rx="10" fill="#1e293b" stroke="${(sub==='bell'?bellHeld:swOn)?'#10b981':'#38bdf8'}" stroke-width="2.5"/>
+            <text x="${sub==='fan'?200:250}" y="95" text-anchor="middle" fill="#fff" font-size="11" font-weight="bold">${sub==='bell'?'PUSH BTN':(swOn?'SW: ON':'SW: OFF')}</text>
+          </g>
+
+          ${sub === 'fan' ? `
+            <rect x="300" y="65" width="95" height="50" rx="10" fill="#1e293b" stroke="#f59e0b" stroke-width="2.5"/>
+            <text x="347" y="95" text-anchor="middle" fill="#fbbf24" font-size="11" font-weight="bold">STEP ${fanStep}</text>
+          ` : ''}
+
+          <!-- Load Visual -->
+          ${sub === 'lamp' ? `
+            <circle cx="535" cy="150" r="36" fill="${active?'#fbbf24':'#334155'}" stroke="${active?'#fef08a':'#64748b'}" stroke-width="3" class="${active?'glow-amber':''}"/>
+            <text x="535" y="205" text-anchor="middle" fill="#cbd5e1" font-size="11" font-weight="bold">230V LAMP</text>
+          ` : sub === 'fan' ? `
+            <g transform="translate(565, 150)">
+              <g class="${active?'spin-anim':''}" style="--spin-dur:${durs[fanStep]}s">
+                <ellipse cx="0" cy="-30" rx="8" ry="26" fill="#38bdf8"/>
+                <ellipse cx="26" cy="15" rx="8" ry="26" transform="rotate(120 26 15)" fill="#38bdf8"/>
+                <ellipse cx="-26" cy="15" rx="8" ry="26" transform="rotate(240 -26 15)" fill="#38bdf8"/>
+                <circle cx="0" cy="0" r="11" fill="#0f172a" stroke="#fff" stroke-width="2"/>
+              </g>
+              <text x="0" y="55" text-anchor="middle" fill="#38bdf8" font-size="11" font-weight="bold">${active?rpms[fanStep]+' RPM':'0 RPM'}</text>
+            </g>
+          ` : `
+            <g transform="translate(535, 150)">
+              ${active ? `<circle cx="0" cy="0" r="34" fill="none" stroke="#fbbf24" stroke-width="3" class="wave-ring"/>` : ''}
+              <circle cx="0" cy="0" r="30" fill="#1e293b" stroke="#fbbf24" stroke-width="3"/>
+              <text x="0" y="8" text-anchor="middle" font-size="24" class="${active?'striker-anim':''}">🔔</text>
+              <text x="0" y="52" text-anchor="middle" fill="#fbbf24" font-size="11" font-weight="bold">${active?'DING-DONG!':'CALLING BELL'}</text>
+            </g>
+          `}
+
+          ${engine.renderWiresSVG(() => active)}
+          ${engine.renderTerminalsSVG()}
+        </svg>
+
+        <div class="mt-4 flex flex-wrap items-center justify-center gap-3">
+          ${sub === 'bell' ? `
+            <button onmousedown="e3Bell(true)" onmouseup="e3Bell(false)" onmouseleave="e3Bell(false)" ontouchstart="e3Bell(true)" ontouchend="e3Bell(false)" class="px-6 py-2.5 rounded-xl text-xs font-extrabold bg-amber-500 hover:bg-amber-600 text-white shadow-lg select-none">🔔 Press & Hold Calling Bell</button>
+          ` : `
+            <button onclick="e3ToggleSW()" class="px-5 py-2 rounded-xl text-xs font-extrabold ${swOn?'bg-emerald-500 text-white':'bg-slate-200 dark:bg-slate-800'}">Toggle Switch (${swOn?'ON':'OFF'})</button>
+          `}
+          ${sub === 'fan' ? `
+            <div class="flex items-center gap-2 bg-slate-100 dark:bg-slate-900 px-3 py-1.5 rounded-xl">
+              <span class="text-xs font-bold">Regulator:</span>
+              <input type="range" min="0" max="5" value="${fanStep}" oninput="e3Step(this.value)" class="w-32 accent-amber-500">
+              <span class="font-mono text-xs font-bold text-amber-500">Step ${fanStep}</span>
+            </div>
+          ` : ''}
+        </div>
+      </div>
+    `;
+    setLiveHUD('e3-hud', msg, type);
+  }
+
+  window.e3Sub = (s) => {
+    SoundFX.click(); sub = s; swOn = false; bellHeld = false;
+    engine = new WireEngine('e3-svg', configs[sub].terms, () => renderExp3());
+    window._activeWireEngine = engine;
+    engine.setPreset(configs[sub].preset);
+  };
+  window.e3Main = () => { SoundFX.click(); mainOn = !mainOn; renderExp3(); };
+  window.e3ToggleSW = () => { SoundFX.click(); swOn = !swOn; renderExp3(); };
+  window.e3Step = (v) => { fanStep = parseInt(v); renderExp3(); };
+  window.e3Bell = (p) => { if (p && !bellHeld) SoundFX.dingDong(); bellHeld = p; renderExp3(); };
+  window.e3Auto = () => engine.setPreset(configs[sub].preset);
+  window.e3Clear = () => engine.clear();
+  renderExp3();
+}
+
+/* ============================================================================
+   EXP 4: SINGLE-PHASE MOTOR (STARTER & EARTHING) & 1 kVA UPS SIMULATOR
+   ============================================================================ */
+function buildExp4(mount) {
+  let sub = 'motor';
+  let dpMcb = true, starterOn = false, faultActive = false;
+  let mainsOk = true, battPct = 92;
+
+  const motorTerms = {
+    mcbL:{x:95,y:80,color:'#ef4444',label:'MCB L'}, mcbN:{x:95,y:150,color:'#64748b',label:'MCB N'}, mcbE:{x:95,y:230,color:'#22c55e',label:'Earth E'},
+    stIn:{x:210,y:80,color:'#ef4444',label:'Start In'}, stOut:{x:295,y:80,color:'#ef4444',label:'Start Out'},
+    motL:{x:445,y:105,color:'#ef4444',label:'Motor L'}, motN:{x:445,y:150,color:'#64748b',label:'Motor N'}, motE:{x:485,y:230,color:'#22c55e',label:'Body E'}
+  };
+  const motorPreset = [['mcbL','stIn'], ['stOut','motL'], ['mcbN','motN'], ['mcbE','motE']];
+  let engine = new WireEngine('e4-svg', motorTerms, () => renderExp4());
+  window._activeWireEngine = engine;
+  engine.setPreset(motorPreset);
+
+  function renderExp4() {
+    if (sub === 'motor') {
+      const bridges = starterOn ? [['stIn','stOut']] : [];
+      const earthed = engine.isConnected('mcbE', 'motE');
+      const wired = engine.isConnected('mcbL', 'motL', bridges) && engine.isConnected('mcbN', 'motN', bridges);
+      const running = dpMcb && wired && !faultActive;
+      const shock = dpMcb && faultActive && !earthed;
+
+      let msg = running ? '✓ 1-Phase Induction Motor RUNNING (4.2 A). Body Earthed: ' + (earthed ? 'YES ✓' : 'NO ⚠️') : 'Wire DP MCB → Starter → Motor & Green Earth wire, then press START.';
+      let type = running ? 'ok' : 'info';
+      if (shock) { msg = '⚡ LETHAL SHOCK HAZARD! Motor casing is LIVE at 230V because Earth wire is NOT connected!'; type = 'danger'; }
+      else if (faultActive && !dpMcb) { msg = '✓ FAULT CLEARED SAFELY! Earth wire routed fault current and tripped DP MCB.'; type = 'warn'; }
+
+      mount.innerHTML = `
+        ${hudHTML('e4-hud', msg)}
+        <div class="flex flex-wrap justify-between gap-2 mb-3">
+          <div class="flex gap-2">
+            <button onclick="e4Sub('motor')" class="px-3.5 py-2 rounded-xl text-xs font-bold bg-cyan-500 text-white">⚙️ Motor & Earthing</button>
+            <button onclick="e4Sub('ups')" class="px-3.5 py-2 rounded-xl text-xs font-bold bg-slate-200 dark:bg-slate-800">🔋 1 kVA UPS System</button>
+          </div>
+          <div class="flex gap-2">
+            <button onclick="e4Auto()" class="px-3 py-2 rounded-xl text-xs font-bold bg-cyan-500/15 text-cyan-500 border border-cyan-500/30">✨ Auto-Wire</button>
+            <button onclick="e4Clear()" class="px-3 py-2 rounded-xl text-xs font-bold bg-slate-200 dark:bg-slate-800">🗑️ Clear</button>
+          </div>
+        </div>
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-4">
+          <div class="lg:col-span-9 bg-white dark:bg-panel border border-slate-200 dark:border-slate-800 rounded-2xl p-3 lab-grid overflow-x-auto">
+            <svg id="e4-svg" viewBox="0 0 640 270" class="w-full min-w-[520px] h-auto select-none"
+                 onmousemove="window._activeWireEngine && window._activeWireEngine.onMove(event)"
+                 onmouseup="window._activeWireEngine && window._activeWireEngine.onCancel()">
+              <rect x="25" y="50" width="80" height="125" rx="10" fill="#0f172a" stroke="${dpMcb?'#10b981':'#ef4444'}" stroke-width="2.5"/>
+              <text x="65" y="40" text-anchor="middle" fill="#cbd5e1" font-size="11" font-weight="bold">DP MCB (${dpMcb?'ON':'TRIP'})</text>
+              <rect x="200" y="55" width="105" height="50" rx="10" fill="#1e293b" stroke="${starterOn?'#38bdf8':'#64748b'}" stroke-width="2.5"/>
+              <text x="252" y="84" text-anchor="middle" fill="#fff" font-size="11" font-weight="bold">DOL STARTER</text>
+              <!-- Motor -->
+              <g transform="translate(520, 145)">
+                <rect x="-75" y="-50" width="145" height="100" rx="16" fill="#1e293b" stroke="${shock?'#ef4444':'#38bdf8'}" stroke-width="3" class="${shock?'glow-red':''}"/>
+                <g class="${running?'spin-anim':''}" style="--spin-dur:0.4s">
+                  <circle cx="0" cy="0" r="28" fill="none" stroke="#38bdf8" stroke-width="3" stroke-dasharray="10 6"/>
+                  <line x1="-24" y1="0" x2="24" y2="0" stroke="#e2e8f0" stroke-width="3"/>
+                  <line x1="0" y1="-24" x2="0" y2="24" stroke="#e2e8f0" stroke-width="3"/>
+                </g>
+                ${shock ? `<text x="0" y="-58" text-anchor="middle" fill="#ef4444" font-size="12" font-weight="bold" class="spark-anim">⚡ 230V SHOCK HAZARD!</text>` : ''}
+              </g>
+              ${engine.renderWiresSVG(() => running)}
+              ${engine.renderTerminalsSVG()}
+            </svg>
+          </div>
+          <div class="lg:col-span-3 bg-white dark:bg-panel border border-slate-200 dark:border-slate-800 rounded-2xl p-4 space-y-2.5">
+            <button onclick="e4Act('mcb')" class="w-full py-2 rounded-xl text-xs font-bold ${dpMcb?'bg-emerald-500 text-white':'bg-rose-500 text-white'}">DP MCB: ${dpMcb?'ON':'OFF/TRIP'}</button>
+            <button onclick="e4Act('start')" class="w-full py-2 rounded-xl text-xs font-bold ${starterOn?'bg-cyan-500 text-white':'bg-slate-200 dark:bg-slate-800'}">Starter: ${starterOn?'RUNNING':'STOPPED'}</button>
+            <button onclick="e4Act('fault')" class="w-full py-2.5 rounded-xl text-xs font-bold bg-amber-500 hover:bg-amber-600 text-white">⚡ Trigger Insulation Fault</button>
+            <button onclick="e4Act('reset')" class="w-full py-1.5 rounded-xl text-xs font-semibold bg-slate-200 dark:bg-slate-800">Reset Fault</button>
+          </div>
+        </div>
+      `;
+      setLiveHUD('e4-hud', msg, type);
+    } else {
+      mount.innerHTML = `
+        ${hudHTML('e4-hud', mainsOk ? 'Mains Supply ON: Load powered via Filter → Static Switch while Rectifier charges Battery.' : '⚡ MAINS BLACKOUT! Static Switch transferred seamlessly to Battery → Inverter (DC→AC). PC stays ONLINE!')}
+        <div class="flex gap-2 mb-3">
+          <button onclick="e4Sub('motor')" class="px-3.5 py-2 rounded-xl text-xs font-bold bg-slate-200 dark:bg-slate-800">⚙️ Motor & Earthing</button>
+          <button onclick="e4Sub('ups')" class="px-3.5 py-2 rounded-xl text-xs font-bold bg-cyan-500 text-white">🔋 1 kVA UPS System</button>
+        </div>
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-4">
+          <div class="lg:col-span-8 bg-white dark:bg-panel border border-slate-200 dark:border-slate-800 rounded-2xl p-4 lab-grid overflow-x-auto">
+            <svg viewBox="0 0 640 250" class="w-full min-w-[500px] h-auto select-none">
+              <path d="M 30 65 L 570 65" stroke="${mainsOk?'#10b981':'#475569'}" stroke-width="4" fill="none"/>
+              ${mainsOk ? `<path d="M 30 65 L 570 65" stroke="#a7f3d0" stroke-width="2.5" fill="none" class="wire-flow"/>` : ''}
+              <path d="M 90 65 L 90 185 L 440 185 L 440 65" stroke="${mainsOk?'#38bdf8':'#f59e0b'}" stroke-width="4" fill="none"/>
+              ${mainsOk ? `<path d="M 90 65 L 90 185 L 290 185" stroke="#bae6fd" stroke-width="2.5" fill="none" class="wire-flow"/>` : `<path d="M 290 185 L 440 185 L 440 65 L 570 65" stroke="#fde047" stroke-width="2.5" fill="none" class="wire-flow"/>`}
+              <rect x="160" y="42" width="90" height="46" rx="10" fill="#2563eb"/><text x="205" y="70" text-anchor="middle" fill="#fff" font-size="12" font-weight="bold">Filter</text>
+              <rect x="395" y="42" width="90" height="46" rx="10" fill="#dc2626"/><text x="440" y="70" text-anchor="middle" fill="#fff" font-size="12" font-weight="bold">Switch</text>
+              <rect x="130" y="162" width="90" height="46" rx="10" fill="#0f172a" stroke="#94a3b8" stroke-width="2"/><text x="175" y="190" text-anchor="middle" fill="#fff" font-size="12" font-weight="bold">Rectifier</text>
+              <rect x="245" y="162" width="95" height="46" rx="10" fill="#7c3aed"/><text x="292" y="183" text-anchor="middle" fill="#fff" font-size="11" font-weight="bold">Battery</text><text id="e4-bsvg" x="292" y="199" text-anchor="middle" fill="#fde047" font-size="11" font-weight="bold">${battPct}%</text>
+              <rect x="365" y="162" width="90" height="46" rx="10" fill="#16a34a"/><text x="410" y="190" text-anchor="middle" fill="#fff" font-size="12" font-weight="bold">Inverter</text>
+              <rect x="530" y="36" width="90" height="58" rx="10" fill="#1e293b" stroke="${battPct>0?'#10b981':'#ef4444'}" stroke-width="3"/>
+              <text x="575" y="62" text-anchor="middle" fill="#fff" font-size="11" font-weight="bold">PC LOAD</text>
+              <text x="575" y="79" text-anchor="middle" fill="${battPct>0?'#4ade80':'#ef4444'}" font-size="10" font-weight="bold">${battPct>0?'ONLINE ✓':'OFF'}</text>
+            </svg>
+          </div>
+          <div class="lg:col-span-4 bg-white dark:bg-panel border border-slate-200 dark:border-slate-800 rounded-2xl p-4 space-y-3">
+            <button onclick="e4UpsMains()" class="w-full py-3 rounded-xl text-xs font-extrabold ${mainsOk?'bg-rose-500 hover:bg-rose-600 text-white':'bg-emerald-500 hover:bg-emerald-600 text-white'}">${mainsOk?'⚡ Cut Mains Power (Blackout)':'🔌 Restore Mains Supply'}</button>
+            <div class="p-3 rounded-xl bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-800">
+              <div class="flex justify-between text-xs font-bold mb-1"><span>Battery Bank</span><span id="e4-btxt" class="font-mono text-purple-500">${battPct}%</span></div>
+              <div class="w-full h-2.5 bg-slate-200 dark:bg-slate-800 rounded-full overflow-hidden"><div id="e4-bbar" class="h-full bg-purple-500 transition-all" style="width:${battPct}%"></div></div>
+            </div>
+          </div>
+        </div>
+      `;
+    }
+  }
+
+  window.e4Sub = (s) => { SoundFX.click(); sub = s; renderExp4(); };
+  window.e4Auto = () => engine.setPreset(motorPreset);
+  window.e4Clear = () => engine.clear();
+  window.e4UpsMains = () => { SoundFX.click(); mainsOk = !mainsOk; renderExp4(); };
+  window.e4Act = (a) => {
+    if (a === 'mcb') { SoundFX.click(); dpMcb = !dpMcb; if (dpMcb) faultActive = false; }
+    if (a === 'start') { SoundFX.click(); starterOn = !starterOn; }
+    if (a === 'reset') { SoundFX.click(); faultActive = false; dpMcb = true; }
+    if (a === 'fault') {
+      faultActive = true;
+      if (engine.isConnected('mcbE', 'motE') && dpMcb) { dpMcb = false; SoundFX.trip(); }
+      else if (dpMcb) SoundFX.buzzer();
+    }
+    renderExp4();
+  };
+
+  registerInterval(setInterval(() => {
+    if (sub !== 'ups') return;
+    if (!mainsOk && battPct > 0) battPct = Math.max(0, battPct - 2);
+    if (mainsOk && battPct < 100) battPct = Math.min(100, battPct + 2);
+    const t = document.getElementById('e4-btxt'), b = document.getElementById('e4-bbar'), s = document.getElementById('e4-bsvg');
+    if (t) t.textContent = battPct + '%';
+    if (b) b.style.width = battPct + '%';
+    if (s) s.textContent = battPct + '%';
+  }, 800));
+  renderExp4();
+}
+
+/* ============================================================================
+   EXP 5: ELECTRONIC COMPONENTS, RESISTOR DECODER, BREADBOARD RIG & ESD
+   ============================================================================ */
+function buildExp5(mount) {
+  const colors = [
+    { n:'Black', h:'#111827', v:0, m:1 }, { n:'Brown', h:'#78350f', v:1, m:10 }, { n:'Red', h:'#dc2626', v:2, m:100 },
+    { n:'Orange', h:'#ea580c', v:3, m:1000 }, { n:'Yellow', h:'#eab308', v:4, m:10000 }, { n:'Green', h:'#16a34a', v:5, m:100000 },
+    { n:'Blue', h:'#2563eb', v:6, m:1000000 }, { n:'Violet', h:'#7c3aed', v:7, m:10000000 }, { n:'Grey', h:'#64748b', v:8, m:1 }, { n:'White', h:'#f8fafc', v:9, m:1 }
+  ];
+  let b1 = 4, b2 = 7, bm = 2; // 4.7 kOhm
+  let comp = 'diode'; // 'diode' | 'cap' | 'relay' | 'ic'
+  let vdc = 5.0, revPol = false, capV = 0, relayOn = false, esdOn = false;
+
+  function renderExp5() {
+    const ohms = (b1 * 10 + b2) * colors[bm].m;
+    const fmt = ohms >= 1e6 ? (ohms/1e6).toFixed(1)+' MΩ' : ohms >= 1e3 ? (ohms/1e3).toFixed(1)+' kΩ' : ohms+' Ω';
+    const diodeOn = !revPol && vdc >= 0.7;
+
+    mount.innerHTML = `
+      ${hudHTML('e5-hud', 'Use the 4-Band Resistor Color Decoder and interactive Breadboard Component Tester below.')}
+      <div class="grid grid-cols-1 lg:grid-cols-12 gap-5">
+        <!-- Resistor Color Code Builder -->
+        <div class="lg:col-span-5 bg-white dark:bg-panel border border-slate-200 dark:border-slate-800 rounded-2xl p-4 space-y-3">
+          <h3 class="text-sm font-bold">🎨 4-Band Resistor Color Builder</h3>
+          <svg viewBox="0 0 260 75" class="w-full h-20">
+            <line x1="10" y1="38" x2="250" y2="38" stroke="#94a3b8" stroke-width="5"/>
+            <rect x="55" y="16" width="150" height="44" rx="14" fill="#d6b88d" stroke="#a18257" stroke-width="2"/>
+            <rect x="78" y="16" width="14" height="44" fill="${colors[b1].h}"/>
+            <rect x="106" y="16" width="14" height="44" fill="${colors[b2].h}"/>
+            <rect x="134" y="16" width="14" height="44" fill="${colors[bm].h}"/>
+            <rect x="172" y="16" width="12" height="44" fill="#eab308"/>
+          </svg>
+          <div class="p-2.5 rounded-xl bg-slate-900 text-center font-mono text-lg font-extrabold text-cyan-400">${fmt} ±5%</div>
+          <div class="grid grid-cols-3 gap-2 text-xs">
+            <select onchange="e5Band(1,this.value)" class="p-1.5 rounded-lg bg-slate-100 dark:bg-slate-800">${colors.slice(1).map(c=>`<option value="${c.v}" ${c.v===b1?'selected':''}>B1: ${c.n}</option>`).join('')}</select>
+            <select onchange="e5Band(2,this.value)" class="p-1.5 rounded-lg bg-slate-100 dark:bg-slate-800">${colors.map(c=>`<option value="${c.v}" ${c.v===b2?'selected':''}>B2: ${c.n}</option>`).join('')}</select>
+            <select onchange="e5Band(3,this.value)" class="p-1.5 rounded-lg bg-slate-100 dark:bg-slate-800">${colors.slice(0,7).map(c=>`<option value="${c.v}" ${c.v===bm?'selected':''}>×${c.n}</option>`).join('')}</select>
+          </div>
+          <div class="pt-2 border-t border-slate-200 dark:border-slate-800 flex items-center justify-between">
+            <span class="text-xs font-bold">ESD Wrist Strap Safety</span>
+            <button onclick="e5ESD()" class="px-3 py-1.5 rounded-lg text-xs font-bold ${esdOn?'bg-emerald-500 text-white':'bg-amber-500 text-white'}">${esdOn?'✓ ESD Worn':'⚠️ Wear ESD Strap'}</button>
+          </div>
+        </div>
+
+        <!-- Component Tester Breadboard Rig -->
+        <div class="lg:col-span-7 bg-white dark:bg-panel border border-slate-200 dark:border-slate-800 rounded-2xl p-4 space-y-4">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <h3 class="text-sm font-bold">🔬 Breadboard Component Tester (0–12V DC)</h3>
+            <div class="flex gap-1.5">
+              ${[['diode','Diode'],['cap','Capacitor'],['relay','5V Relay'],['ic','IC 741/555']].map(([k,l])=>`
+                <button onclick="e5Comp('${k}')" class="px-2.5 py-1 rounded-lg text-xs font-bold ${comp===k?'bg-cyan-500 text-white':'bg-slate-200 dark:bg-slate-800'}">${l}</button>
+              `).join('')}
+            </div>
+          </div>
+
+          <div class="p-4 rounded-xl bg-slate-900 border border-slate-700">
+            ${comp === 'diode' ? `
+              <div class="flex flex-wrap items-center justify-between gap-4">
+                <div>
+                  <div class="text-xs font-bold text-cyan-400">1N4007 Silicon Diode + LED</div>
+                  <div class="text-xs text-slate-300 mt-1">Status: <strong class="${diodeOn?'text-emerald-400':'text-rose-400'}">${revPol?'REVERSE BIAS (BLOCKED)':diodeOn?'FORWARD CONDUCTING (0.7V drop)':'BELOW 0.7V'}</strong></div>
+                </div>
+                <div class="w-11 h-11 rounded-full ${diodeOn?'bg-red-500 glow-red':'bg-slate-700'} border-2 border-slate-500"></div>
+              </div>
+              <div class="mt-3 flex flex-wrap items-center gap-3">
+                <input type="range" min="0" max="12" step="0.5" value="${vdc}" oninput="e5V(this.value)" class="flex-1 accent-cyan-500">
+                <span class="font-mono text-xs text-cyan-400 w-12">${vdc.toFixed(1)}V</span>
+                <button onclick="e5Pol()" class="px-3 py-1.5 rounded-lg text-xs font-bold ${revPol?'bg-rose-500 text-white':'bg-emerald-500 text-white'}">${revPol?'Reverse Polarity':'Forward Polarity'}</button>
+              </div>
+            ` : comp === 'cap' ? `
+              <div class="space-y-3">
+                <div class="flex justify-between text-xs"><span class="font-bold text-cyan-400">Electrolytic Capacitor (470 µF)</span><span class="font-mono text-amber-400">${capV.toFixed(1)} V Stored</span></div>
+                <div class="w-full h-3 bg-slate-800 rounded-full overflow-hidden"><div class="h-full bg-amber-400 transition-all" style="width:${(capV/12)*100}%"></div></div>
+                <div class="flex gap-2">
+                  <button onclick="e5Cap(12)" class="flex-1 py-2 rounded-lg text-xs font-bold bg-emerald-500 text-white">⚡ Charge to 12V</button>
+                  <button onclick="e5Cap(0)" class="flex-1 py-2 rounded-lg text-xs font-bold bg-cyan-500 text-white">🔄 Safely Discharge</button>
+                </div>
+              </div>
+            ` : comp === 'relay' ? `
+              <div class="flex items-center justify-between">
+                <div>
+                  <div class="text-xs font-bold text-cyan-400">5V Electromagnetic Relay</div>
+                  <div class="text-xs text-slate-300 mt-1">Armature: <strong class="${relayOn?'text-emerald-400':'text-slate-400'}">${relayOn?'SNAPPED TO NO (230V Load ON)':'RESTING AT NC (Load OFF)'}</strong></div>
+                </div>
+                <div class="w-11 h-11 rounded-full ${relayOn?'bg-amber-400 glow-amber':'bg-slate-700'} border-2 border-slate-500"></div>
+              </div>
+              <button onclick="e5Relay()" class="mt-3 w-full py-2 rounded-xl text-xs font-bold ${relayOn?'bg-rose-500 text-white':'bg-emerald-500 text-white'}">${relayOn?'De-energize 5V Coil':'Energize 5V Coil (Click!)'}</button>
+            ` : `
+              <div class="text-center py-2">
+                <div class="text-sm font-bold ${esdOn?'text-emerald-400':'text-rose-400'}">${esdOn?'✓ IC 741 / 555 Safely Mounted (ESD Protected)':'⚠️ DANGER: Static ESD Risk! Wear ESD Wrist Strap first!'}</div>
+                <p class="text-xs text-slate-400 mt-1">8-Pin DIP Package — Pin 1 marked by notch/dot.</p>
+              </div>
+            `}
+          </div>
+        </div>
+      </div>
+    `;
+  }
+
+  window.e5Band = (b, v) => { SoundFX.click(); v = parseInt(v); if (b===1) b1=v; if (b===2) b2=v; if (b===3) bm=v; renderExp5(); };
+  window.e5ESD = () => { SoundFX.snap(); esdOn = !esdOn; renderExp5(); };
+  window.e5Comp = (c) => {
+    if (c === 'ic' && !esdOn) { SoundFX.trip(); showToast('⚠️ Wear ESD Wrist Strap before handling ICs!'); }
+    else SoundFX.click();
+    comp = c; renderExp5();
+  };
+  window.e5V = (v) => { vdc = parseFloat(v); renderExp5(); };
+  window.e5Pol = () => { SoundFX.click(); revPol = !revPol; renderExp5(); };
+  window.e5Cap = (v) => { SoundFX.click(); capV = v; renderExp5(); };
+  window.e5Relay = () => { SoundFX.snap(); relayOn = !relayOn; renderExp5(); };
+  renderExp5();
+}
+
+/* ============================================================================
+   EXP 6: DRAG-AND-DROP PC CABINET, MOTHERBOARD & BIOS POST MONITOR
+   ============================================================================ */
+function buildExp6(mount) {
+  let acPlugged = true, esdWorn = false, postState = 'off'; // 'off' | 'ok' | 'err'
+  let postLog = [];
+  const parts = [
+    { id:'smps', name:'SMPS Power Supply', core:true, installed:false },
+    { id:'cpu', name:'CPU Processor', core:true, installed:false },
+    { id:'fan', name:'Heatsink & Fan', core:true, installed:false },
+    { id:'ram', name:'DDR4 RAM Module', core:true, installed:false },
+    { id:'gpu', name:'PCIe Video Card', core:false, installed:false },
+    { id:'hdd', name:'Hard Drive (HDD/SSD)', core:true, installed:false },
+    { id:'dvd', name:'DVD Burner', core:false, installed:false }
+  ];
+
+  function renderExp6() {
+    mount.innerHTML = `
+      ${hudHTML('e6-hud', postState==='ok' ? '✓ BIOS POST PASSED! PC booted to OS successfully.' : '1) Unplug AC Power & Wear ESD Strap. 2) Drag/click parts from Tray into Motherboard slots. 3) Plug AC & Power ON!')}
+      <div class="grid grid-cols-1 lg:grid-cols-12 gap-4">
+        <!-- Parts Tray -->
+        <div class="lg:col-span-3 bg-white dark:bg-panel border border-slate-200 dark:border-slate-800 rounded-2xl p-4 space-y-2">
+          <h3 class="text-sm font-bold mb-2">📦 Hardware Parts Tray</h3>
+          ${parts.filter(p => !p.installed).map(p => `
+            <div draggable="true" ondragstart="event.dataTransfer.setData('pcpart','${p.id}')" onclick="e6Install('${p.id}')" class="p-2.5 rounded-xl bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 hover:border-cyan-500 cursor-grab text-xs font-bold flex items-center justify-between">
+              <span>${p.name}</span><span class="text-cyan-500">+</span>
+            </div>
+          `).join('') || '<div class="text-xs text-emerald-500 font-semibold py-4 text-center">All parts installed! ✓</div>'}
+        </div>
+
+        <!-- PC Cabinet Motherboard -->
+        <div class="lg:col-span-5 bg-white dark:bg-panel border border-slate-200 dark:border-slate-800 rounded-2xl p-4 space-y-3">
+          <div class="flex flex-wrap gap-2 justify-between items-center">
+            <button onclick="e6AC()" class="px-2.5 py-1.5 rounded-lg text-xs font-bold ${acPlugged?'bg-rose-500 text-white':'bg-emerald-500 text-white'}">${acPlugged?'🔌 AC Plugged IN':'✓ AC Unplugged'}</button>
+            <button onclick="e6ESD()" class="px-2.5 py-1.5 rounded-lg text-xs font-bold ${esdWorn?'bg-emerald-500 text-white':'bg-amber-500 text-white'}">${esdWorn?'✓ ESD Strap ON':'⚠️ Wear ESD Strap'}</button>
+          </div>
+          <div class="grid grid-cols-2 gap-2.5 p-3 rounded-xl bg-slate-900 border-2 border-slate-700">
+            ${parts.map(p => `
+              <div ondragover="event.preventDefault()" ondrop="e6Drop(event,'${p.id}')" onclick="e6SlotClick('${p.id}')" class="p-3 rounded-xl border-2 text-center cursor-pointer transition ${p.installed ? 'bg-slate-800 border-emerald-500 text-emerald-300' : 'bg-slate-950 border-dashed border-slate-600 text-slate-500 hover:border-cyan-400'}">
+                <div class="text-xs font-bold">${p.name}</div>
+                <div class="text-[10px] mt-1">${p.installed ? '✓ Installed (Click to Remove)' : 'Drop Here'}</div>
+              </div>
+            `).join('')}
+          </div>
+          <div class="flex gap-2">
+            <button onclick="e6Power()" class="flex-1 py-2.5 rounded-xl text-xs font-extrabold bg-emerald-500 hover:bg-emerald-600 text-white">⚡ Power ON PC</button>
+            <button onclick="e6All(true)" class="px-3 py-2 rounded-xl text-xs font-bold bg-cyan-500/15 text-cyan-500">Auto-Assemble</button>
+            <button onclick="e6All(false)" class="px-3 py-2 rounded-xl text-xs font-bold bg-slate-200 dark:bg-slate-800">Disassemble</button>
+          </div>
+        </div>
+
+        <!-- BIOS POST Monitor -->
+        <div class="lg:col-span-4 bg-slate-950 border-2 border-slate-800 rounded-2xl p-4 font-mono text-xs flex flex-col justify-between min-h-[260px]">
+          <div>
+            <div class="text-slate-500 border-b border-slate-800 pb-2 mb-2 flex justify-between"><span>BIOS / POST MONITOR</span><span>${postState.toUpperCase()}</span></div>
+            <div class="space-y-1.5 ${postState==='err'?'text-rose-400':'text-emerald-400'}">
+              ${postLog.length ? postLog.map(l => `<div>${l}</div>`).join('') : '<div class="text-slate-500">Monitor in Standby. Press Power ON PC.</div>'}
+            </div>
+          </div>
+          <div class="text-[10px] text-slate-600 pt-2 border-t border-slate-900">Tip: Try booting without RAM to hear BIOS error beeps!</div>
+        </div>
+      </div>
+    `;
+  }
+
+  window.e6AC = () => { SoundFX.click(); acPlugged = !acPlugged; if (!acPlugged) { postState = 'off'; postLog = []; } renderExp6(); };
+  window.e6ESD = () => { SoundFX.snap(); esdWorn = !esdWorn; renderExp6(); };
+  window.e6Install = (id) => {
+    if (acPlugged || !esdWorn) { SoundFX.trip(); showToast('⚠️ Unplug AC Power & Wear ESD Strap first!'); return; }
+    SoundFX.snap(); parts.find(p => p.id === id).installed = true; renderExp6();
+  };
+  window.e6Drop = (e, slotId) => {
+    e.preventDefault();
+    const dragged = e.dataTransfer.getData('pcpart');
+    if (dragged !== slotId) { SoundFX.trip(); showToast('Wrong slot! Match the hardware to its labeled slot.'); return; }
+    window.e6Install(slotId);
+  };
+  window.e6SlotClick = (id) => {
+    const p = parts.find(x => x.id === id);
+    if (p.installed) {
+      if (acPlugged || !esdWorn) { SoundFX.trip(); showToast('⚠️ Unplug AC Power & Wear ESD Strap before removing parts!'); return; }
+      SoundFX.click(); p.installed = false; postState = 'off'; postLog = []; renderExp6();
+    } else window.e6Install(id);
+  };
+  window.e6All = (inst) => { SoundFX.snap(); parts.forEach(p => p.installed = inst); postState = 'off'; postLog = []; renderExp6(); };
+  window.e6Power = () => {
+    if (!acPlugged) { SoundFX.trip(); showToast('Plug AC Power IN to turn on the PC!'); return; }
+    const missing = parts.filter(p => p.core && !p.installed).map(p => p.name);
+    if (missing.length) {
+      SoundFX.postErr(); postState = 'err';
+      postLog = ['SJCET UEFI BIOS v3.0', 'POST ERROR! BEEP-BEEP-BEEP', 'Missing Core Hardware:', ...missing.map(m => '✗ ' + m)];
+    } else {
+      SoundFX.postOk(); postState = 'ok';
+      postLog = ['SJCET UEFI BIOS v3.0', 'CPU & Heatsink Fan... [OK]', 'DDR4 RAM 16GB... [OK]', 'HDD/SSD Boot Drive... [OK]', '✓ POST PASSED! Booting OS...'];
+    }
+    renderExp6();
+  };
+  renderExp6();
+}
+
+/* ============================================================================
+   EXP 7: REAL-TIME PCB SOLDERING STATION (HOLD TO MELT & QUALITY INSPECTOR)
+   ============================================================================ */
+function buildExp7(mount) {
+  let ironOn = false, temp = 25, tipClean = false, fluxOn = false, ironOnPad = false;
+  let dwellSec = 0, feeding = false, trimmed = false;
+
+  mount.innerHTML = `
+    ${hudHTML('e7-hud', '1) Turn ON 25W Iron (~350°C). 2) Clean Tip on Sponge & Apply Flux. 3) Place Iron on Pad & Hold Feed Solder (1.5s–3.2s)!')}
+    <div class="grid grid-cols-1 lg:grid-cols-12 gap-4">
+      <div class="lg:col-span-7 bg-white dark:bg-panel border border-slate-200 dark:border-slate-800 rounded-2xl p-4 lab-grid flex flex-col items-center">
+        <svg viewBox="0 0 420 260" class="w-full max-w-md h-auto select-none">
+          <rect x="30" y="135" width="360" height="24" rx="4" fill="#15803d" stroke="#166534" stroke-width="2"/>
+          <rect id="e7-pad" x="175" y="129" width="70" height="8" rx="2" fill="#d97706"/>
+          <rect id="e7-lead" x="206" y="45" width="8" height="145" fill="#cbd5e1"/>
+          <path d="M 190 190 L 230 190 L 230 225 A 20 20 0 0 1 190 225 Z" fill="#ef4444" opacity="0.9"/>
+          <path id="e7-fillet" d="" fill="#f8fafc" stroke="#94a3b8" stroke-width="1.5"/>
+          <text id="e7-qtxt" x="210" y="28" text-anchor="middle" fill="#38bdf8" font-size="13" font-weight="bold">TURN ON SOLDERING IRON</text>
+        </svg>
+        <div class="text-xs font-mono text-slate-400 mt-1">Dwell / Solder Time: <strong id="e7-dwell" class="text-cyan-400">0.0 s</strong></div>
+      </div>
+
+      <div class="lg:col-span-5 bg-white dark:bg-panel border border-slate-200 dark:border-slate-800 rounded-2xl p-4 space-y-3">
+        <div class="flex items-center justify-between">
+          <button id="e7-pwr" onclick="e7Power()" class="px-4 py-2 rounded-xl text-xs font-extrabold bg-rose-500 text-white">🔥 25W Iron: OFF</button>
+          <span id="e7-temp" class="font-mono text-sm font-bold text-slate-400">25 °C</span>
+        </div>
+        <div class="grid grid-cols-2 gap-2">
+          <button id="e7-sp" onclick="e7Sponge()" class="py-2 rounded-xl text-xs font-bold bg-slate-200 dark:bg-slate-800">🧽 Clean Tip</button>
+          <button id="e7-fl" onclick="e7Flux()" class="py-2 rounded-xl text-xs font-bold bg-slate-200 dark:bg-slate-800">💧 Apply Flux</button>
+        </div>
+        <button id="e7-pos" onclick="e7Pos()" class="w-full py-2 rounded-xl text-xs font-bold bg-slate-200 dark:bg-slate-800">🎯 Position Iron Tip on Pad + Lead</button>
+        <button onmousedown="e7Feed(true)" onmouseup="e7Feed(false)" onmouseleave="e7Feed(false)" ontouchstart="e7Feed(true)" ontouchend="e7Feed(false)" class="w-full py-3 rounded-xl text-xs font-extrabold bg-cyan-500 hover:bg-cyan-600 text-white shadow-lg select-none">
+          ⚡ Hold to Feed Solder Wire (or Spacebar)
+        </button>
+        <div class="grid grid-cols-2 gap-2">
+          <button onclick="e7Trim()" class="py-2 rounded-xl text-xs font-bold bg-emerald-500/15 text-emerald-500 border border-emerald-500/30">✂️ Trim Lead</button>
+          <button onclick="e7Desolder()" class="py-2 rounded-xl text-xs font-bold bg-rose-500/15 text-rose-500 border border-rose-500/30">🔄 Desolder Pump</button>
+        </div>
+      </div>
+    </div>
+  `;
+
+  function updateVisual() {
+    const f = document.getElementById('e7-fillet'), q = document.getElementById('e7-qtxt'), pad = document.getElementById('e7-pad');
+    if (!f) return;
+    document.getElementById('e7-temp').textContent = Math.round(temp) + ' °C';
+    document.getElementById('e7-dwell').textContent = dwellSec.toFixed(1) + ' s';
+    pad.setAttribute('fill', dwellSec > 4.5 ? '#451a03' : '#d97706');
+
+    if (dwellSec === 0) { f.setAttribute('d', ''); q.textContent = ironOn ? 'READY TO SOLDER' : 'TURN ON SOLDERING IRON'; q.setAttribute('fill', '#94a3b8'); return; }
+    if (dwellSec > 4.5) {
+      f.setAttribute('d', 'M 170 129 C 165 75 255 75 250 129 Z'); f.setAttribute('fill', '#64748b');
+      q.textContent = '✗ OVERHEATED / LIFTED COPPER PAD!'; q.setAttribute('fill', '#ef4444');
+      setLiveHUD('e7-hud', 'Overheated (>4.5s)! Copper pad charred. Use Desolder Pump to reset.', 'danger');
+    } else if (dwellSec > 3.2) {
+      f.setAttribute('d', 'M 172 129 C 170 80 250 80 248 129 Z'); f.setAttribute('fill', '#cbd5e1');
+      q.textContent = '✗ EXCESS SOLDER BLOB (BRIDGE RISK)'; q.setAttribute('fill', '#f59e0b');
+      setLiveHUD('e7-hud', 'Excess solder blob! Use Desolder Pump to remove excess.', 'warn');
+    } else if (dwellSec >= 1.5 && tipClean && fluxOn) {
+      f.setAttribute('d', 'M 182 129 Q 204 122 206 96 L 214 96 Q 216 122 238 129 Z'); f.setAttribute('fill', '#f8fafc');
+      q.textContent = '✓ PERFECT SHINY CONCAVE FILLET!'; q.setAttribute('fill', '#10b981');
+      setLiveHUD('e7-hud', '✓ PASS! Ideal shiny concave volcano joint achieved. Now click Trim Lead!', 'ok');
+    } else {
+      f.setAttribute('d', 'M 192 129 Q 210 105 228 129 Z'); f.setAttribute('fill', '#94a3b8');
+      q.textContent = '✗ COLD / DRY JOINT'; q.setAttribute('fill', '#f59e0b');
+      setLiveHUD('e7-hud', !fluxOn || !tipClean ? 'Cold/dull joint — make sure Tip is Cleaned & Flux is Applied!' : 'Hold solder slightly longer (1.5s–3.2s) for full wetting.', 'warn');
+    }
+  }
+
+  registerInterval(setInterval(() => {
+    if (ironOn && temp < 350) temp = Math.min(350, temp + 18);
+    if (!ironOn && temp > 25) temp = Math.max(25, temp - 12);
+    if (feeding && ironOn && temp >= 300 && ironOnPad) dwellSec += 0.1;
+    updateVisual();
+  }, 100));
+
+  window.e7Power = () => { SoundFX.click(); ironOn = !ironOn; const b = document.getElementById('e7-pwr'); b.textContent = ironOn ? '🔥 25W Iron: ON' : '🔥 25W Iron: OFF'; b.className = ironOn ? 'px-4 py-2 rounded-xl text-xs font-extrabold bg-emerald-500 text-white' : 'px-4 py-2 rounded-xl text-xs font-extrabold bg-rose-500 text-white'; };
+  window.e7Sponge = () => { SoundFX.click(); tipClean = true; document.getElementById('e7-sp').className = 'py-2 rounded-xl text-xs font-bold bg-emerald-500 text-white'; };
+  window.e7Flux = () => { SoundFX.click(); fluxOn = true; document.getElementById('e7-fl').className = 'py-2 rounded-xl text-xs font-bold bg-emerald-500 text-white'; };
+  window.e7Pos = () => { SoundFX.snap(); ironOnPad = !ironOnPad; document.getElementById('e7-pos').className = ironOnPad ? 'w-full py-2 rounded-xl text-xs font-bold bg-amber-500 text-white' : 'w-full py-2 rounded-xl text-xs font-bold bg-slate-200 dark:bg-slate-800'; };
+  window.e7Feed = (on) => {
+    if (on && (!ironOn || temp < 300 || !ironOnPad)) { showToast('Heat iron to 300°C+ and Position Iron Tip on Pad first!'); return; }
+    feeding = on;
+  };
+  window.e7Trim = () => { SoundFX.snap(); document.getElementById('e7-lead').setAttribute('y', '95'); document.getElementById('e7-lead').setAttribute('height', '95'); showToast('Excess LED lead trimmed cleanly!'); };
+  window.e7Desolder = () => { SoundFX.click(); dwellSec = 0; document.getElementById('e7-lead').setAttribute('y', '45'); document.getElementById('e7-lead').setAttribute('height', '145'); updateVisual(); showToast('Molten solder sucked away!'); };
+
+  registerKeyHandler('keydown', (e) => { if (e.code === 'Space' && !e.repeat) { e.preventDefault(); window.e7Feed(true); } });
+  registerKeyHandler('keyup', (e) => { if (e.code === 'Space') window.e7Feed(false); });
+}
+
+/* ============================================================================
+   EXP 8: BRIDGE RECTIFIER, OP-AMP 741 & TRANSIMPEDANCE AMP + LIVE CRO
+   ============================================================================ */
+function buildExp8(mount) {
+  let sub = 'bridge';
+  let capOn = true, capVal = 220, rLoad = 1000, vPeak = 10;
+  let opMode = 'inv', rin = 2, rf = 10, opVin = 1.5;
+  let optP = 3.0, tiaR = 2.0;
+  let paused = false, phase = 0;
+
+  mount.innerHTML = `
+    ${hudHTML('e8-hud', 'Dual-Channel Digital CRO running! Yellow = CH1 Input, Cyan = CH2 Output.')}
+    <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
+      <div class="flex flex-wrap gap-1.5">
+        <button id="e8-b-bridge" onclick="e8Sub('bridge')" class="px-3.5 py-2 rounded-xl text-xs font-bold bg-cyan-500 text-white">1. Bridge Rectifier</button>
+        <button id="e8-b-opamp" onclick="e8Sub('opamp')" class="px-3.5 py-2 rounded-xl text-xs font-bold bg-slate-200 dark:bg-slate-800">2. Op-Amp IC 741</button>
+        <button id="e8-b-tia" onclick="e8Sub('tia')" class="px-3.5 py-2 rounded-xl text-xs font-bold bg-slate-200 dark:bg-slate-800">3. Transimpedance Amp (Photodiode)</button>
+      </div>
+      <button id="e8-pause" onclick="e8Pause()" class="px-3 py-1.5 rounded-xl text-xs font-bold bg-slate-200 dark:bg-slate-800">⏸ Pause CRO</button>
+    </div>
+
+    <div class="grid grid-cols-1 lg:grid-cols-12 gap-4">
+      <div class="lg:col-span-7 bg-slate-950 border-2 border-slate-800 rounded-2xl p-4">
+        <div class="flex justify-between text-xs font-mono mb-2">
+          <span class="text-emerald-400 font-bold">DUAL-CHANNEL DIGITAL CRO</span>
+          <span class="text-[11px]"><b class="text-yellow-400">━ CH1 In</b> &nbsp; <b class="text-cyan-400">━ CH2 Out</b></span>
+        </div>
+        <canvas id="e8-cro" class="w-full h-64 rounded-xl bg-[#04120c] border border-emerald-900/60"></canvas>
+        <div id="e8-readout" class="grid grid-cols-3 gap-2 mt-3 text-center font-mono text-xs"></div>
+      </div>
+      <div id="e8-ctrl" class="lg:col-span-5 bg-white dark:bg-panel border border-slate-200 dark:border-slate-800 rounded-2xl p-4 space-y-3"></div>
+    </div>
+  `;
+
+  function renderCtrl() {
+    const c = document.getElementById('e8-ctrl');
+    if (sub === 'bridge') {
+      const vRipple = capOn ? Math.min(vPeak, (vPeak / (100 * rLoad * (capVal * 1e-6)))).toFixed(2) : (vPeak - 1.4).toFixed(2);
+      c.innerHTML = `
+        <h3 class="text-sm font-bold">Full-Wave Bridge Rectifier (4 × 1N4007)</h3>
+        <div><div class="flex justify-between text-xs font-bold"><span>AC Peak (50Hz)</span><span class="font-mono text-yellow-500">${vPeak} V</span></div><input type="range" min="4" max="15" value="${vPeak}" oninput="e8P('vPeak',this.value)" class="w-full accent-yellow-500"></div>
+        <label class="flex items-center justify-between p-2.5 rounded-xl bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-xs font-bold cursor-pointer"><span>Reservoir Filter Capacitor</span><input type="checkbox" ${capOn?'checked':''} class="accent-cyan-500 w-4 h-4" onchange="e8P('capOn',this.checked)"></label>
+        <div><div class="flex justify-between text-xs font-bold"><span>Capacitance</span><span class="font-mono text-cyan-500">${capVal} µF</span></div><input type="range" min="10" max="1000" step="10" value="${capVal}" oninput="e8P('capVal',this.value)" class="w-full accent-cyan-500"></div>
+        <div><div class="flex justify-between text-xs font-bold"><span>Load Resistance</span><span class="font-mono text-emerald-500">${rLoad} Ω</span></div><input type="range" min="100" max="5000" step="100" value="${rLoad}" oninput="e8P('rLoad',this.value)" class="w-full accent-emerald-500"></div>
+        <div class="p-2.5 rounded-xl bg-cyan-500/10 font-mono text-xs text-cyan-500">Est. Ripple Voltage V_ripple ≈ ${vRipple} V (100 Hz)</div>
+      `;
+    } else if (sub === 'opamp') {
+      const gain = opMode === 'inv' ? -(rf/rin) : (1 + rf/rin);
+      c.innerHTML = `
+        <h3 class="text-sm font-bold">Op-Amp IC 741 (±12V Rails)</h3>
+        <div class="grid grid-cols-2 gap-2">
+          <button onclick="e8P('opMode','inv')" class="py-1.5 rounded-lg text-xs font-bold ${opMode==='inv'?'bg-cyan-500 text-white':'bg-slate-200 dark:bg-slate-800'}">Inverting (−Rf/Rin)</button>
+          <button onclick="e8P('opMode','noninv')" class="py-1.5 rounded-lg text-xs font-bold ${opMode==='noninv'?'bg-cyan-500 text-white':'bg-slate-200 dark:bg-slate-800'}">Non-Inverting (1+Rf/Rin)</button>
+        </div>
+        <div><div class="flex justify-between text-xs font-bold"><span>R_in</span><span class="font-mono">${rin} kΩ</span></div><input type="range" min="1" max="10" value="${rin}" oninput="e8P('rin',this.value)" class="w-full accent-cyan-500"></div>
+        <div><div class="flex justify-between text-xs font-bold"><span>R_f</span><span class="font-mono">${rf} kΩ</span></div><input type="range" min="1" max="30" value="${rf}" oninput="e8P('rf',this.value)" class="w-full accent-cyan-500"></div>
+        <div><div class="flex justify-between text-xs font-bold"><span>V_in Peak</span><span class="font-mono text-yellow-500">${opVin} V</span></div><input type="range" min="0.5" max="4" step="0.5" value="${opVin}" oninput="e8P('opVin',this.value)" class="w-full accent-yellow-500"></div>
+        <div class="p-2.5 rounded-xl bg-cyan-500/10 font-mono text-xs text-cyan-500">Gain A_v = ${gain.toFixed(2)} ${Math.abs(gain*opVin)>12?'⚠️ CLIPPING AT ±12V!':''}</div>
+      `;
+    } else {
+      const ip = 0.9 * optP;
+      const vout = -Math.min(12, ip * tiaR);
+      c.innerHTML = `
+        <h3 class="text-sm font-bold">Transimpedance Amplifier (InGaAs Photodiode)</h3>
+        <p class="text-[11px] text-slate-400">Responsivity: 0.9 A/W @ 1550 nm | C_f = 1 µF</p>
+        <div><div class="flex justify-between text-xs font-bold"><span>Optical Power (P_opt)</span><span class="font-mono text-amber-500">${optP.toFixed(1)} mW</span></div><input type="range" min="0" max="10" step="0.2" value="${optP}" oninput="e8P('optP',this.value)" class="w-full accent-amber-500"></div>
+        <div><div class="flex justify-between text-xs font-bold"><span>Feedback Resistor (R_f)</span><span class="font-mono text-cyan-500">${tiaR.toFixed(1)} kΩ</span></div><input type="range" min="0.5" max="5" step="0.5" value="${tiaR}" oninput="e8P('tiaR',this.value)" class="w-full accent-cyan-500"></div>
+        <div class="p-3 rounded-xl bg-slate-900 font-mono text-xs space-y-1 text-slate-200">
+          <div>I_photo = 0.9 × ${optP.toFixed(1)} = <b class="text-amber-400">${ip.toFixed(2)} mA</b></div>
+          <div>V_out = −I_photo × R_f = <b class="text-cyan-400">${vout.toFixed(2)} V</b></div>
+        </div>
+      `;
+    }
+  }
+
+  window.e8Sub = (s) => {
+    SoundFX.click(); sub = s;
+    ['bridge','opamp','tia'].forEach(k => document.getElementById(`e8-b-${k}`).className = k===s ? 'px-3.5 py-2 rounded-xl text-xs font-bold bg-cyan-500 text-white' : 'px-3.5 py-2 rounded-xl text-xs font-bold bg-slate-200 dark:bg-slate-800');
+    renderCtrl();
+  };
+  window.e8Pause = () => { SoundFX.click(); paused = !paused; document.getElementById('e8-pause').textContent = paused ? '▶ Run CRO' : '⏸ Pause CRO'; };
+  window.e8P = (k, v) => {
+    if (k==='vPeak') vPeak=parseFloat(v); if (k==='capOn') capOn=v; if (k==='capVal') capVal=parseFloat(v);
+    if (k==='rLoad') rLoad=parseFloat(v); if (k==='opMode') opMode=v; if (k==='rin') rin=parseFloat(v);
+    if (k==='rf') rf=parseFloat(v); if (k==='opVin') opVin=parseFloat(v); if (k==='optP') optP=parseFloat(v); if (k==='tiaR') tiaR=parseFloat(v);
+    renderCtrl();
+  };
+
+  function draw() {
+    const cv = document.getElementById('e8-cro');
+    if (!cv) return;
+    const r = cv.getBoundingClientRect();
+    if (cv.width !== Math.floor(r.width) || cv.height !== Math.floor(r.height)) { cv.width = Math.floor(r.width)||480; cv.height = Math.floor(r.height)||256; }
+    const ctx = cv.getContext('2d'), W = cv.width, H = cv.height, mid = H/2, sc = (H/2)/16;
+    ctx.fillStyle = '#04120c'; ctx.fillRect(0, 0, W, H);
+    ctx.strokeStyle = 'rgba(16,185,129,0.16)'; ctx.lineWidth = 1;
+    for (let x=0; x<W; x+=W/10) { ctx.beginPath(); ctx.moveTo(x,0); ctx.lineTo(x,H); ctx.stroke(); }
+    for (let y=0; y<H; y+=H/8) { ctx.beginPath(); ctx.moveTo(0,y); ctx.lineTo(W,y); ctx.stroke(); }
+    ctx.strokeStyle = 'rgba(16,185,129,0.45)'; ctx.beginPath(); ctx.moveTo(0,mid); ctx.lineTo(W,mid); ctx.stroke();
+
+    if (!paused) phase += 0.04;
+    ctx.strokeStyle = '#facc15'; ctx.lineWidth = 2; ctx.beginPath();
+    for (let x=0; x<W; x++) {
+      const t = (x/W)*Math.PI*4 + phase;
+      const yv = sub==='bridge' ? vPeak*Math.sin(t) : sub==='opamp' ? opVin*Math.sin(t) : optP;
+      x===0 ? ctx.moveTo(x, mid-yv*sc) : ctx.lineTo(x, mid-yv*sc);
+    }
+    ctx.stroke();
+
+    ctx.strokeStyle = '#22d3ee'; ctx.lineWidth = 2.5; ctx.beginPath();
+    let vOutNum = 0;
+    for (let x=0; x<W; x++) {
+      const t = (x/W)*Math.PI*4 + phase;
+      let yv = 0;
+      if (sub === 'bridge') {
+        const raw = Math.max(0, Math.abs(vPeak*Math.sin(t)) - 1.4);
+        yv = capOn ? Math.max(0, (vPeak-1.4) - Math.min(4, 180/capVal)*(0.5 - 0.5*Math.cos(2*t))) : raw;
+        vOutNum = capOn ? Math.max(0, vPeak-1.4) : 0.636*Math.max(0, vPeak-1.4);
+      } else if (sub === 'opamp') {
+        const g = opMode==='inv' ? -(rf/rin) : (1+rf/rin);
+        yv = Math.max(-12, Math.min(12, g*opVin*Math.sin(t)));
+        vOutNum = Math.min(12, Math.abs(g*opVin));
+      } else {
+        yv = -Math.min(12, 0.9*optP*tiaR);
+        vOutNum = yv;
+      }
+      x===0 ? ctx.moveTo(x, mid-yv*sc) : ctx.lineTo(x, mid-yv*sc);
+    }
+    ctx.stroke();
+
+    const ro = document.getElementById('e8-readout');
+    if (ro) ro.innerHTML = `
+      <div class="p-2 rounded-lg bg-slate-900 border border-slate-800"><span class="text-slate-400 block text-[10px]">CH1 In</span><b class="text-yellow-400">${sub==='bridge'?vPeak+'V':sub==='opamp'?opVin+'V':optP.toFixed(1)+'mW'}</b></div>
+      <div class="p-2 rounded-lg bg-slate-900 border border-slate-800"><span class="text-slate-400 block text-[10px]">CH2 Out</span><b class="text-cyan-400">${vOutNum.toFixed(2)} V</b></div>
+      <div class="p-2 rounded-lg bg-slate-900 border border-slate-800"><span class="text-slate-400 block text-[10px]">Scale</span><b class="text-emerald-400">4 V/div</b></div>
+    `;
+    registerRAF(requestAnimationFrame(draw));
+  }
+  renderCtrl();
+  registerRAF(requestAnimationFrame(draw));
+}
+
+/* ============================================================================
+   EXP 9: ARDUINO UNO PIN-TO-PIN WORKBENCH + LIVE CODE & SERIAL MONITOR
+   ============================================================================ */
+function buildExp9(mount) {
+  let sensor = 'ldr', actuator = 'motor', uploaded = true;
+  let val = 2.5, thresh = 4.0;
+  let logs = ['[00:00] Sketch uploaded. Serial Monitor active (9600 baud).'];
+
+  const terms = {
+    sOut:{x:110,y:120,color:'#f59e0b',label:'Sensor OUT'},
+    a0:{x:235,y:120,color:'#f59e0b',label:'Pin A0'},
+    d2:{x:385,y:120,color:'#38bdf8',label:'Pin D2'},
+    tBase:{x:490,y:120,color:'#38bdf8',label:'NPN Base'}
+  };
+  const preset = [['sOut','a0'], ['d2','tBase']];
+  const engine = new WireEngine('e9-svg', terms, () => renderExp9());
+  window._activeWireEngine = engine;
+  engine.setPreset(preset);
+
+  function renderExp9() {
+    const wired = engine.isConnected('sOut','a0') && engine.isConnected('d2','tBase');
+    const triggered = uploaded && wired && val >= thresh;
+    const adc = sensor === 'ldr' ? Math.round((val/5)*1023) : sensor === 'temp' ? Math.round(((val*0.01)/5)*1023) : (val >= thresh ? 1023 : 0);
+
+    const code = `void loop() {\n  int raw = analogRead(A0); // ADC: ${adc}\n  float val = ${sensor==='ldr'?val.toFixed(1)+' /*V*/':sensor==='temp'?val+' /*°C*/':val+' /*cm*/'};\n  if (val >= ${thresh}) digitalWrite(2, HIGH); // ${actuator.toUpperCase()} ON\n  else digitalWrite(2, LOW);\n}`;
+
+    mount.innerHTML = `
+      ${hudHTML('e9-hud', !wired ? 'Connect Sensor OUT → Pin A0 and Pin D2 → NPN Base (or Auto-Wire).' : triggered ? `✓ TRIGGERED! Pin D2 = HIGH (5V) → ${actuator.toUpperCase()} ACTIVE!` : 'Monitoring Pin A0. Raise sensor slider past threshold to trigger actuator.')}
+      <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
+        <div class="flex flex-wrap gap-2 text-xs">
+          <select onchange="e9Set('s',this.value)" class="px-3 py-1.5 rounded-xl bg-white dark:bg-panel border border-slate-300 dark:border-slate-700 font-bold">
+            <option value="ldr" ${sensor==='ldr'?'selected':''}>Sensor: LDR Light (Gate Breach 4V)</option>
+            <option value="temp" ${sensor==='temp'?'selected':''}>Sensor: LM35 Temp (°C)</option>
+            <option value="ir" ${sensor==='ir'?'selected':''}>Sensor: IR Obstacle</option>
+          </select>
+          <select onchange="e9Set('a',this.value)" class="px-3 py-1.5 rounded-xl bg-white dark:bg-panel border border-slate-300 dark:border-slate-700 font-bold">
+            <option value="motor" ${actuator==='motor'?'selected':''}>Actuator: DC Motor</option>
+            <option value="servo" ${actuator==='servo'?'selected':''}>Actuator: Servo Motor (90°)</option>
+            <option value="led" ${actuator==='led'?'selected':''}>Actuator: LED</option>
+            <option value="buzzer" ${actuator==='buzzer'?'selected':''}>Actuator: Piezo Buzzer</option>
+          </select>
+        </div>
+        <div class="flex gap-2">
+          <button onclick="e9Upload()" class="px-3.5 py-1.5 rounded-xl text-xs font-extrabold ${uploaded?'bg-emerald-500 text-white':'bg-cyan-500 text-white'}">${uploaded?'✓ Sketch Running':'▶ Upload Sketch'}</button>
+          <button onclick="e9Auto()" class="px-3 py-1.5 rounded-xl text-xs font-bold bg-cyan-500/15 text-cyan-500">✨ Auto-Wire</button>
+          <button onclick="e9Clear()" class="px-3 py-1.5 rounded-xl text-xs font-bold bg-slate-200 dark:bg-slate-800">🗑️ Clear</button>
+        </div>
+      </div>
+
+      <div class="grid grid-cols-1 lg:grid-cols-12 gap-4">
+        <div class="lg:col-span-7 bg-white dark:bg-panel border border-slate-200 dark:border-slate-800 rounded-2xl p-4 space-y-3 lab-grid overflow-x-auto">
+          <svg id="e9-svg" viewBox="0 0 620 220" class="w-full min-w-[500px] h-auto select-none"
+               onmousemove="window._activeWireEngine && window._activeWireEngine.onMove(event)"
+               onmouseup="window._activeWireEngine && window._activeWireEngine.onCancel()">
+            <!-- Sensor Box -->
+            <rect x="20" y="70" width="100" height="100" rx="12" fill="#1e293b" stroke="#f59e0b" stroke-width="2.5"/>
+            <text x="70" y="110" text-anchor="middle" fill="#fbbf24" font-size="11" font-weight="bold">${sensor.toUpperCase()}</text>
+            <text x="70" y="132" text-anchor="middle" fill="#fff" font-size="12" font-weight="bold">${val}</text>
+
+            <!-- Arduino UNO -->
+            <rect x="225" y="45" width="170" height="145" rx="14" fill="#0f766e" stroke="#2dd4bf" stroke-width="3"/>
+            <text x="310" y="95" text-anchor="middle" fill="#fff" font-size="14" font-weight="bold">ARDUINO UNO</text>
+            <text x="310" y="118" text-anchor="middle" fill="#ccfbf1" font-size="11">ADC: ${adc}</text>
+            <circle cx="310" cy="148" r="8" fill="${triggered?'#4ade80':'#134e4a'}" class="${triggered?'glow-emerald':''}"/>
+            <text x="310" y="172" text-anchor="middle" fill="#99f6e4" font-size="10">D2: ${triggered?'HIGH (5V)':'LOW (0V)'}</text>
+
+            <!-- NPN + Actuator -->
+            <rect x="480" y="70" width="120" height="100" rx="12" fill="#1e293b" stroke="${triggered?'#10b981':'#64748b'}" stroke-width="2.5" class="${triggered?'glow-emerald':''}"/>
+            <text x="540" y="110" text-anchor="middle" fill="#38bdf8" font-size="11" font-weight="bold">${actuator.toUpperCase()}</text>
+            <text x="540" y="138" text-anchor="middle" font-size="22" class="${triggered && actuator==='motor'?'spin-anim':''}">${actuator==='motor'?'⚙️':actuator==='servo'?(triggered?'🦾 90°':'🦾 0°'):actuator==='led'?(triggered?'💡':'⚫'):(triggered?'🔊':'🔇')}</text>
+
+            ${engine.renderWiresSVG(() => triggered)}
+            ${engine.renderTerminalsSVG()}
+          </svg>
+          <div class="p-3 rounded-xl bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-800">
+            <div class="flex justify-between text-xs font-bold mb-1"><span>Environment Input (Threshold: ${thresh})</span><span class="font-mono text-amber-500">${val}</span></div>
+            <input type="range" min="${sensor==='temp'?15:0}" max="${sensor==='temp'?60:5}" step="${sensor==='temp'?1:0.2}" value="${val}" oninput="e9Val(this.value)" class="w-full accent-amber-500">
+          </div>
+        </div>
+
+        <div class="lg:col-span-5 space-y-3">
+          <div class="bg-slate-950 border border-slate-800 rounded-2xl p-3.5">
+            <div class="text-[10px] font-mono uppercase text-cyan-400 mb-1">Arduino C++ Sketch</div>
+            <pre class="font-mono text-[11px] text-slate-300 overflow-x-auto">${code}</pre>
+          </div>
+          <div class="bg-slate-950 border border-slate-800 rounded-2xl p-3.5">
+            <div class="text-[10px] font-mono uppercase text-emerald-400 mb-1">Serial Monitor (9600 baud)</div>
+            <div class="font-mono text-[11px] text-emerald-300 space-y-1 max-h-32 overflow-y-auto">${logs.map(l=>`<div>${l}</div>`).join('')}</div>
+          </div>
+        </div>
+      </div>
+    `;
+  }
+
+  window.e9Set = (k, v) => {
+    SoundFX.click();
+    if (k === 's') { sensor = v; val = v==='temp'?28:2.5; thresh = v==='temp'?35:4.0; }
+    else actuator = v;
+    renderExp9();
+  };
+  window.e9Val = (v) => {
+    val = parseFloat(v);
+    if (val >= thresh) {
+      if (actuator === 'buzzer') SoundFX.buzzer();
+      logs.unshift(`A0=${val} >= ${thresh} → D2=HIGH (${actuator.toUpperCase()} ON)`);
+      if (logs.length > 7) logs.pop();
+    }
+    renderExp9();
+  };
+  window.e9Upload = () => { SoundFX.snap(); uploaded = true; logs.unshift('Sketch compiled & uploaded to UNO.'); renderExp9(); };
+  window.e9Auto = () => engine.setPreset(preset);
+  window.e9Clear = () => engine.clear();
+  renderExp9();
+}
+
+/* ============================================================================
+   EXP 10: INDUSTRIAL PLC RACK & LIVE LADDER LOGIC SIMULATOR
+   ============================================================================ */
+function buildExp10(mount) {
+  let preset = 'latch'; // 'latch' | 'conveyor'
+  let running = true, startPB = false, stopPB = false, prox = false, motor = false;
+  let scanStep = 0;
+
+  function evalPLC() {
+    if (!running) { motor = false; return; }
+    if (preset === 'latch') motor = (startPB || motor) && !stopPB;
+    else motor = prox && !stopPB;
+  }
+
+  function renderExp10() {
+    evalPLC();
+    const eC = '#10b981', dC = '#475569';
+    mount.innerHTML = `
+      ${hudHTML('e10-hud', !running ? 'PLC in STOP mode. Click "Download & RUN" to execute Ladder Logic.' : motor ? '✓ PLC RUN: Motor (Q0.0) & System ON Lamp (Q0.1) ENERGIZED via Latch!' : 'PLC RUN: Press Green START PB (I0.0) to latch the Motor ON.')}
+      <div class="flex flex-wrap justify-between gap-2 mb-3">
+        <div class="flex gap-2">
+          <button onclick="e10Pre('latch')" class="px-3.5 py-2 rounded-xl text-xs font-bold ${preset==='latch'?'bg-cyan-500 text-white':'bg-slate-200 dark:bg-slate-800'}">1. Start/Stop Motor Latch</button>
+          <button onclick="e10Pre('conveyor')" class="px-3.5 py-2 rounded-xl text-xs font-bold ${preset==='conveyor'?'bg-cyan-500 text-white':'bg-slate-200 dark:bg-slate-800'}">2. Sensor Conveyor Automation</button>
+        </div>
+        <button onclick="e10Run()" class="px-4 py-2 rounded-xl text-xs font-extrabold ${running?'bg-emerald-500 text-white':'bg-amber-500 text-white'}">${running?'● PLC: RUN':'▶ Download to PLC & RUN'}</button>
+      </div>
+
+      <div class="grid grid-cols-1 lg:grid-cols-12 gap-4">
+        <div class="lg:col-span-7 bg-slate-950 border border-slate-800 rounded-2xl p-4 overflow-x-auto">
+          <div class="flex justify-between text-[11px] font-mono mb-2">
+            <span class="text-emerald-400 font-bold">LIVE LADDER LOGIC (L1 ━━ L2)</span>
+            <span id="e10-scan" class="text-cyan-400">Scan: Read Inputs</span>
+          </div>
+          <svg viewBox="0 0 560 245" class="w-full min-w-[460px] h-auto select-none font-mono">
+            <line x1="30" y1="20" x2="30" y2="225" stroke="${running?eC:dC}" stroke-width="4"/>
+            <line x1="530" y1="20" x2="530" y2="225" stroke="#64748b" stroke-width="4"/>
+
+            <!-- Rung 1 -->
+            <line x1="30" y1="65" x2="115" y2="65" stroke="${running?eC:dC}" stroke-width="3"/>
+            <line x1="115" y1="50" x2="115" y2="80" stroke="${(preset==='latch'?startPB:prox)?eC:'#cbd5e1'}" stroke-width="3"/>
+            <line x1="135" y1="50" x2="135" y2="80" stroke="${(preset==='latch'?startPB:prox)?eC:'#cbd5e1'}" stroke-width="3"/>
+            <text x="125" y="42" text-anchor="middle" fill="#cbd5e1" font-size="10">${preset==='latch'?'Start PB (I0.0)':'Prox (I0.2)'}</text>
+            <line x1="135" y1="65" x2="275" y2="65" stroke="${(startPB||motor||prox)&&running?eC:dC}" stroke-width="3"/>
+
+            ${preset === 'latch' ? `
+              <path d="M 75 65 L 75 125 L 115 125" stroke="${running?eC:dC}" stroke-width="3" fill="none"/>
+              <line x1="115" y1="110" x2="115" y2="140" stroke="${motor?eC:'#cbd5e1'}" stroke-width="3"/>
+              <line x1="135" y1="110" x2="135" y2="140" stroke="${motor?eC:'#cbd5e1'}" stroke-width="3"/>
+              <path d="M 135 125 L 185 125 L 185 65" stroke="${motor?eC:dC}" stroke-width="3" fill="none"/>
+              <text x="125" y="154" text-anchor="middle" fill="#38bdf8" font-size="10">Motor Latch (Q0.0)</text>
+            ` : ''}
+
+            <line x1="275" y1="50" x2="275" y2="80" stroke="${!stopPB?eC:'#ef4444'}" stroke-width="3"/>
+            <line x1="295" y1="50" x2="295" y2="80" stroke="${!stopPB?eC:'#ef4444'}" stroke-width="3"/>
+            <line x1="272" y1="78" x2="298" y2="52" stroke="${!stopPB?eC:'#ef4444'}" stroke-width="2.5"/>
+            <text x="285" y="42" text-anchor="middle" fill="#fca5a5" font-size="10">Stop NC (I0.1)</text>
+
+            <line x1="295" y1="65" x2="420" y2="65" stroke="${motor?eC:dC}" stroke-width="3"/>
+            <circle cx="445" cy="65" r="22" fill="${motor?'rgba(16,185,129,0.2)':'#0f172a'}" stroke="${motor?eC:'#94a3b8'}" stroke-width="3" class="${motor?'glow-emerald':''}"/>
+            <text x="445" y="69" text-anchor="middle" fill="#fff" font-size="12" font-weight="bold">M</text>
+            <line x1="467" y1="65" x2="530" y2="65" stroke="${motor?eC:dC}" stroke-width="3"/>
+
+            <!-- Rung 2 -->
+            <line x1="30" y1="195" x2="115" y2="195" stroke="${running?eC:dC}" stroke-width="3"/>
+            <line x1="115" y1="180" x2="115" y2="210" stroke="${motor?eC:'#cbd5e1'}" stroke-width="3"/>
+            <line x1="135" y1="180" x2="135" y2="210" stroke="${motor?eC:'#cbd5e1'}" stroke-width="3"/>
+            <text x="125" y="172" text-anchor="middle" fill="#38bdf8" font-size="10">Motor Aux (Q0.0)</text>
+            <line x1="135" y1="195" x2="420" y2="195" stroke="${motor?eC:dC}" stroke-width="3"/>
+            <circle cx="445" cy="195" r="20" fill="${motor?'#fbbf24':'#0f172a'}" stroke="${motor?'#fde047':'#94a3b8'}" stroke-width="3" class="${motor?'glow-amber':''}"/>
+            <text x="445" y="167" text-anchor="middle" fill="#cbd5e1" font-size="10">System ON (Q0.1)</text>
+            <line x1="465" y1="195" x2="530" y2="195" stroke="${motor?eC:dC}" stroke-width="3"/>
+          </svg>
+        </div>
+
+        <div class="lg:col-span-5 bg-white dark:bg-panel border border-slate-200 dark:border-slate-800 rounded-2xl p-4 space-y-4">
+          <h3 class="text-sm font-bold">🏭 Industrial Control Station</h3>
+          <div class="grid grid-cols-2 gap-3">
+            ${preset === 'latch' ? `
+              <button onmousedown="e10Btn('start',true)" onmouseup="e10Btn('start',false)" ontouchstart="e10Btn('start',true)" ontouchend="e10Btn('start',false)" class="py-3 rounded-xl font-extrabold text-xs bg-emerald-500 hover:bg-emerald-600 text-white shadow-lg select-none">▶ START PB (I0.0)</button>
+            ` : `
+              <button onclick="e10Prox()" class="py-3 rounded-xl font-extrabold text-xs ${prox?'bg-cyan-500 text-white':'bg-slate-200 dark:bg-slate-800'}">📡 Prox Sensor: ${prox?'ACTIVE':'IDLE'}</button>
+            `}
+            <button onmousedown="e10Btn('stop',true)" onmouseup="e10Btn('stop',false)" ontouchstart="e10Btn('stop',true)" ontouchend="e10Btn('stop',false)" class="py-3 rounded-xl font-extrabold text-xs bg-rose-500 hover:bg-rose-600 text-white shadow-lg select-none">⏹ STOP PB NC (I0.1)</button>
+          </div>
+          <div class="grid grid-cols-2 gap-3">
+            <div class="p-3 rounded-xl bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-center">
+              <div class="text-3xl inline-block ${motor?'spin-anim':''}" style="--spin-dur:0.45s">⚙️</div>
+              <div class="text-xs font-bold mt-1">Motor (Q0.0)</div>
+            </div>
+            <div class="p-3 rounded-xl bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-center">
+              <div class="w-9 h-9 mx-auto rounded-full ${motor?'bg-amber-400 glow-amber':'bg-slate-700'} border-2 border-slate-500"></div>
+              <div class="text-xs font-bold mt-1.5">System ON (Q0.1)</div>
+            </div>
+          </div>
+        </div>
+      </div>
+    `;
+  }
+
+  registerInterval(setInterval(() => {
+    const el = document.getElementById('e10-scan');
+    if (!el || !running) return;
+    const steps = ['1. Read Inputs', '2. Execute Ladder', '3. Update Outputs'];
+    scanStep = (scanStep + 1) % 3;
+    el.textContent = 'Scan: ' + steps[scanStep];
+  }, 550));
+
+  window.e10Pre = (p) => { SoundFX.click(); preset = p; motor = false; prox = false; renderExp10(); };
+  window.e10Run = () => { SoundFX.snap(); running = !running; renderExp10(); };
+  window.e10Btn = (w, p) => { if (p) SoundFX.click(); if (w==='start') startPB=p; else stopPB=p; renderExp10(); };
+  window.e10Prox = () => { SoundFX.click(); prox = !prox; renderExp10(); };
+  renderExp10();
+}
+
+/* ============================================================================
+   6. INTEGRATED GEMINI AI LAB TUTOR & VIVA COACH
+   ============================================================================ */
+function toggleAITutor(open) {
+  document.getElementById('aiDrawer').classList.toggle('translate-x-full', !open);
+  document.getElementById('aiDrawerBackdrop').classList.toggle('hidden', !open);
+}
+
+function appendAIMsg(role, text) {
+  const box = document.getElementById('aiMessages');
+  const div = document.createElement('div');
+  div.className = role === 'user'
+    ? 'ml-8 p-3 rounded-2xl bg-cyan-500 text-white text-xs sm:text-sm'
+    : 'mr-4 p-3 rounded-2xl bg-slate-100 dark:bg-slate-800/90 text-slate-800 dark:text-slate-200 text-xs sm:text-sm whitespace-pre-wrap leading-relaxed';
+  div.textContent = text;
+  box.appendChild(div);
+  box.scrollTop = box.scrollHeight;
+  return div;
+}
+
+async function callGeminiTutor(userPrompt) {
+  const exp = EXPERIMENTS.find(e => e.id === currentExpId);
+  const systemPrompt = `You are a friendly, concise EEE Lab Instructor for ME24C04 Makerspace Lab at St. Joseph's College of Engineering and Technology, Thanjavur.
+Current Experiment: Exp ${exp.id} - ${exp.title}.
+Aim: ${exp.aim}
+Core Intuition: ${exp.intuition}
+Live Workbench Status: ${currentLiveStatusText}
+Keep answers practical, clear, and easy for a first-year engineering student to understand.`;
+
+  const apiKey = "";
+  const apiUrl = `https://generativelanguage.googleapis.com/v1beta/models/gemini-3-flash-preview:generateContent?key=${apiKey}`;
+  const payload = {
+    contents: [{ parts: [{ text: userPrompt }] }],
+    systemInstruction: { parts: [{ text: systemPrompt }] }
+  };
+
+  for (let attempt = 0; attempt < 3; attempt++) {
+    try {
+      const res = await fetch(apiUrl, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) });
+      if (!res.ok) throw new Error('HTTP ' + res.status);
+      const data = await res.json();
+      const reply = data?.candidates?.[0]?.content?.parts?.[0]?.text;
+      if (reply) return reply;
+    } catch (e) {
+      await new Promise(r => setTimeout(r, Math.pow(2, attempt) * 1000));
+    }
+  }
+  return `[Offline Tutor Fallback — Exp ${exp.id}]\n\nCore Idea: ${exp.intuition}\n\nKey Formulas:\n• ${exp.formulas.join('\n• ')}\n\nTip: Check the "Theory & Formulas" and "Viva Voce" tabs for full exam answers!`;
+}
+
+async function askAIQuick(q) {
+  appendAIMsg('user', q);
+  const loading = appendAIMsg('ai', 'Thinking...');
+  const ans = await callGeminiTutor(q);
+  loading.textContent = ans;
+}
+
+function handleAISubmit(e) {
+  e.preventDefault();
+  const inp = document.getElementById('aiInput');
+  const q = inp.value.trim();
+  if (!q) return;
+  inp.value = '';
+  askAIQuick(q);
+}
+
+/* ============================================================================
+   7. INITIALIZATION
+   ============================================================================ */
+window.onload = function () {
+  renderSidebar();
+  updateHeaderControls();
+  updateTabStyles();
+  renderMainContent();
+};
+</script>
+</body>
+</html>
